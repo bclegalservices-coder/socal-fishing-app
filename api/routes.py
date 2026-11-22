@@ -29,6 +29,23 @@ async def conditions(request: Request, lat: float = Query(..., ge=-90, le=90), l
     return await get_conditions(lat, lon, getattr(request.app.state, "pool", None), want)
 
 
+@router.get("/radar/{z}/{x}/{y}.png")
+async def radar_tile(z: int, x: int, y: int, t: int = Query(..., description="radar time, epoch ms")):
+    """Nov 17 (fix-143): smooth Google-style live rain radar square (see ocean/radar.py). 204 = no rain here."""
+    from fastapi.responses import Response
+    from core.http import client
+    from ocean import radar
+    if not (0 <= z <= 14 and 0 <= x < 2 ** z and 0 <= y < 2 ** z):
+        raise HTTPException(400, "bad square")
+    try:
+        data = await radar.tile(client(), z, x, y, t)
+    except Exception as e:
+        raise HTTPException(502, f"radar: {str(e)[:120]}")
+    if not data:
+        return Response(status_code=204, headers={"Cache-Control": "public, max-age=600"})
+    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=600"})
+
+
 @router.get("/layers")
 async def layers():
     """Layer catalog for the app's Layers sheet: tile URLs per date, legend, source, observed time."""
@@ -234,6 +251,99 @@ async def billing_webhook(request: Request):
                                                 request.headers.get("stripe-signature"))
     except PermissionError:
         raise HTTPException(400, "Invalid signature")
+
+
+# ---------- Channel Nav Pro (spotter-plane subscription, Nov 22) ----------
+def _tok(request):
+    return (request.headers.get("authorization") or "").removeprefix("Bearer ").strip()
+
+
+@router.get("/pro/me")
+async def pro_me(request: Request):
+    """The app asks this on launch: is this member Pro, how many trial days are left, when it renews."""
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.me(getattr(request.app.state, "pool", None), _tok(request))
+    except PermissionError as e:
+        raise HTTPException(401, str(e))
+
+
+@router.get("/pro/config")
+async def pro_config():
+    from features import pro as pro_mod
+    return {"stripe": pro_mod.enabled(), "price_cents": pro_mod.PRICE_CENTS, "trial_days": pro_mod.TRIAL_DAYS}
+
+
+@router.post("/pro/checkout")
+async def pro_checkout(request: Request):
+    """Start the $4.99/month subscription — returns a Stripe web page to open in the browser."""
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.checkout(getattr(request.app.state, "pool", None), _tok(request))
+    except PermissionError as e:
+        raise HTTPException(401, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
+@router.post("/pro/portal")
+async def pro_portal(request: Request):
+    """Stripe's own manage/cancel page (one-click cancel)."""
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.portal(getattr(request.app.state, "pool", None), _tok(request))
+    except PermissionError as e:
+        raise HTTPException(401, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
+@router.post("/pro/webhook")
+async def pro_webhook(request: Request):
+    """Stripe calls this when a subscription is created, renews, fails or is canceled."""
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.webhook(getattr(request.app.state, "pool", None), await request.body(),
+                                     request.headers.get("stripe-signature"))
+    except PermissionError:
+        raise HTTPException(400, "Invalid signature")
+
+
+@router.get("/pro/admin/list")
+async def pro_admin_list(request: Request):
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.admin_list(getattr(request.app.state, "pool", None), _tok(request))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+
+
+@router.post("/pro/admin/comp")
+async def pro_admin_comp(request: Request, body: dict = Body(...)):
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.admin_comp(getattr(request.app.state, "pool", None), _tok(request),
+                                        str(body.get("user_id", "")), bool(body.get("on", True)), body.get("note"))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+
+
+@router.post("/pro/admin/refund")
+async def pro_admin_refund(request: Request, body: dict = Body(...)):
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.admin_refund(getattr(request.app.state, "pool", None), _tok(request),
+                                          str(body.get("user_id", "")), bool(body.get("cancel", True)))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
 
 
 @router.post("/ads/event")

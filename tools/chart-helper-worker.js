@@ -12,9 +12,11 @@
 //   /sat/info · /sat/<z>/<y>/<x>   (Nov 12) → sharp satellite photos (Esri World Imagery) for zoom 17–19 only, with the
 //                                    secret ESRI_KEY, under a monthly limit so the Esri bill stays $0 (see below)
 //   /glyphs/<font>/<range>.pbf     (Nov 12) → letters for the depth numbers on the new contour lines
+//   /radar/<z>/<x>/<y>.png?t=…     (Nov 17) → smooth rain radar from the app's server, kept so it's drawn once
 
 // The app's server, pinged by the keep-awake timer at the bottom of this file.
-const KEEP_AWAKE = 'https://fishing-app-api-pzto.onrender.com/health';
+const API_BASE = 'https://fishing-app-api-pzto.onrender.com';
+const KEEP_AWAKE = `${API_BASE}/health`;
 
 const CHART = 'https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/MapServer/export';
 const RELIEF = 'https://gis.ngdc.noaa.gov/arcgis/rest/services/DEM_mosaics/DEM_global_mosaic/ImageServer/exportImage';
@@ -103,7 +105,7 @@ function chartUrl(p, blue = ({ '1': 1, '2': 2 })[p.get('wb')] || 0) {
 // The chart is asked for as an 8-bit (palette) PNG, so the repaint only touches the color list (a few hundred bytes) —
 // no pixels are decoded, which keeps the helper well inside Cloudflare's free CPU limit. Anything unexpected → the
 // picture is sent unchanged.
-const VERSION = '2026-11-12b';
+const VERSION = '2026-11-22a';
 const WATER_TARGET = [170, 218, 255];            // #AADAFF — every normal water blue becomes exactly this
 const WATER_SHADE_FROM = 190;                     // NOAA blues darker than this (the very shallow strip) stay a bit darker
 function isWater(r, g, b) { return b - r >= 18 && b >= g - 6 && r >= 70 && b >= 160; }
@@ -293,6 +295,30 @@ export default {
     }
     if (u.pathname.startsWith('/sat/')) return satTile(u, env, ctx);
     if (u.pathname.startsWith('/glyphs/')) return glyphs(u);
+    // Nov 17: smooth Google-style rain radar, drawn by the app's server and kept here so it's drawn once per square
+    //   /radar/<z>/<x>/<y>.png?t=<epoch ms>   (t is rounded to 5 minutes, so everyone shares the same squares)
+    // Nov 22: the little "thanks" page Stripe sends people to after they subscribe or cancel to Channel Nav Pro.
+    if (u.pathname === '/pro/done') {
+      const ok = p.get('ok');
+      const title = ok ? "You're all set 🎣" : 'All done';
+      const msg = ok ? "Channel Nav Pro is active. Head back to the app — spotter planes are unlocked."
+                     : 'You can close this tab and head back to the Channel Nav app.';
+      const html = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">`
+        + `<title>${title}</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:flex;`
+        + `align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;background:#0b1e33;color:#eaf2fb}`
+        + `.c{max-width:360px;text-align:center;padding:28px}h1{font-size:22px;margin:0 0 10px}p{opacity:.85;line-height:1.5}`
+        + `a{display:inline-block;margin-top:18px;background:#2e7fd6;color:#fff;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:600}</style>`
+        + `<div class=c><h1>${title}</h1><p>${msg}</p><a href="channelnav://">Open Channel Nav</a></div>`;
+      return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+    }
+    if (u.pathname.startsWith('/radar/')) {
+      const m = u.pathname.match(/^\/radar\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/);
+      const t = Math.floor(Number(p.get('t')) / 300000) * 300000;
+      if (!m || !Number.isFinite(t) || t <= 0) return new Response('bad', { status: 400 });
+      const r = await fetch(`${API_BASE}/radar/${m[1]}/${m[2]}/${m[3]}.png?t=${t}`, { cf: { cacheTtl: 1800, cacheEverything: true } });
+      if (r.status === 200) return new Response(r.body, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=900', 'access-control-allow-origin': '*' } });
+      return new Response(null, { status: 204, headers: { 'cache-control': r.status === 204 ? 'public, max-age=900' : 'no-store' } });
+    }
     // Open https://<this helper>/check in a browser: draws one chart square off Catalina and reports what happened.
     if (u.pathname === '/check') {
       const q = new URLSearchParams('bbox=-13190000,3930000,-13170000,3950000&layers=0,1,2&ls=1&cs=0&ps=2&look=standard&hd=1&wb=2&wc=1');
