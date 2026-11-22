@@ -130,13 +130,13 @@ async function signIn() {
   $('#ver').onclick = async () => { const { error } = await sb.auth.verifyOtp({ email: $('#em').value.trim(), token: $('#code').value.trim(), type: 'email' }); if (error) $('#msg').textContent = error.message; else location.reload(); };
 }
 
-const TABS = { Overview: overview, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Sponsors: sponsors, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
+const TABS = { Overview: overview, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Sponsors: sponsors, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
 // Sections, grouped like a phone settings app. On a phone: a bottom tab bar (the four you use most + More);
 // on a computer: a left sidebar. Every number card on Overview is a button that opens the section behind it.
 const GROUPS = [
   ['Today', ['Overview', 'Moderation', 'Feedback & crashes']],
   ['People', ['Users', 'Audience', 'Engagement']],
-  ['Sponsors & ads', ['Sponsors', 'Ads & reports', 'Media kit']],
+  ['Sponsors & ads', ['Sponsors', 'Ads & reports', 'Media kit', 'Pro']],
   ['Content', ['San Clemente', 'Spots', 'Categories', 'Announcements', 'Broadcast']],
   ['System', ['Settings', 'Data health', 'Audit log']],
 ];
@@ -159,6 +159,7 @@ const IC = {
   Settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   'Data health': '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   'Audit log': '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>',
+  Pro: '<path d="M12 2l2.5 7H22l-6 4.5 2.3 7L12 16l-6.3 4.5L8 13.5 2 9h7.5z"/>',
   More: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 const icon = (t, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[t] || ''}</svg>`;
@@ -192,6 +193,80 @@ document.addEventListener('click', (e) => {
 });
 window.addEventListener('popstate', () => { const t = fromSlug(location.hash.slice(1)) || 'Overview'; if (t !== current) show(t); });
 const must = ({ data, error }) => { if (error) throw error; return data; };
+
+
+// ---------- Channel Nav Pro (spotter subscription, Nov 22) ----------
+async function proApi(path, body) {
+  const { data: { session } } = await sb.auth.getSession();
+  const opt = { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + (session?.access_token || '') } };
+  if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(cfg.api + path, opt);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || ('Server error ' + r.status));
+  return d;
+}
+const PRO_STATUS = {
+  active: ['Paying', 'good'], trialing: ['Free trial', 'muted'], past_due: ['Payment failed', 'warn'],
+  canceled: ['Canceled', 'muted'], expired: ['Trial ended', 'muted'], inactive: ['—', 'muted'], comp: ['Free (comp)', 'good'],
+};
+async function proMembers() {
+  let d;
+  try { d = await proApi('/pro/admin/list'); }
+  catch (e) { $('#main').innerHTML = `<div class="card bad">${esc(e.message || String(e))}</div><div class="card"><p class="muted">If this says "Admins only", make sure you're signed in here with an admin account. If it can't reach the server, check that fix-147 was shipped and Stripe keys are set on Render.</p></div>`; return; }
+  const c = d.counts || {};
+  const money = (cents) => ((cents || 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  const rows = (d.members || []).map((m) => {
+    const [label, cls] = PRO_STATUS[m.comp ? 'comp' : m.status] || [m.status, 'muted'];
+    let when = '';
+    if (m.comp) when = m.comp_note ? esc(m.comp_note) : 'free access';
+    else if (m.status === 'trialing' && m.trial_ends_at) when = 'trial ends ' + new Date(m.trial_ends_at).toLocaleDateString();
+    else if (m.status === 'active' && m.current_period_end) when = (m.cancel_at_period_end ? 'ends ' : 'renews ') + new Date(m.current_period_end).toLocaleDateString();
+    const canRefund = !m.comp && m.status === 'active';
+    return `<tr><td><b>${esc(m.account_email || m.email || m.user_id.slice(0, 8))}</b></td>
+      <td><span class="${cls}">${esc(label)}</span></td><td class="muted">${when}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <button class="act" data-comp="${esc(m.user_id)}" data-on="${m.comp ? '0' : '1'}">${m.comp ? 'Remove free' : 'Make free'}</button>
+        ${canRefund ? `<button class="act" data-refund="${esc(m.user_id)}">Refund & cancel</button>` : ''}
+      </td></tr>`;
+  }).join('');
+  $('#main').innerHTML = `<h2>Channel Nav Pro</h2>
+  <div class="kpis">
+    ${kpi('Paying', fmt(c.paid))}
+    ${kpi('On free trial', fmt(c.trialing))}
+    ${kpi('Free (friends)', fmt(c.comp))}
+    ${kpi('Monthly revenue', money(d.mrr_cents))}
+  </div>
+  <div class="card"><h3>Give a friend free Pro</h3>
+    <div class="toolbar"><input id="comp_email" placeholder="their account email" style="min-width:220px"><input id="comp_note" placeholder="note (optional, e.g. 'fishing buddy')"><button class="act primary" id="comp_add">Give free Pro</button></div>
+    <p class="muted" id="comp_msg">They must have signed up in the app with this email. Free Pro has no charge and never expires until you remove it.</p></div>
+  <div class="card"><h3>Members</h3>
+    <table><tr><th>Member</th><th>Status</th><th>When</th><th></th></tr>${rows || '<tr><td colspan="4" class="muted">No members yet. Trials start when someone opens the app after you switch Pro on.</td></tr>'}</table>
+    <p class="muted">The real money and payouts live in your <b>Stripe dashboard</b>; refunds here go straight through Stripe. "Monthly revenue" is this month's paying members × $4.99.</p></div>`;
+
+  document.querySelectorAll('[data-comp]').forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { await proApi('/pro/admin/comp', { user_id: b.dataset.comp, on: b.dataset.on === '1' }); proMembers(); }
+    catch (e) { alert(e.message || e); b.disabled = false; }
+  }));
+  document.querySelectorAll('[data-refund]').forEach((b) => (b.onclick = async () => {
+    if (!confirm("Refund this member's most recent payment and cancel their subscription? This can't be undone.")) return;
+    b.disabled = true;
+    try { const r = await proApi('/pro/admin/refund', { user_id: b.dataset.refund }); alert('Refunded ' + ((r.refunded_cents || 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }) + ' and canceled.'); proMembers(); }
+    catch (e) { alert(e.message || e); b.disabled = false; }
+  }));
+  $('#comp_add').onclick = async () => {
+    const email = $('#comp_email').value.trim().toLowerCase();
+    if (!email) return;
+    $('#comp_msg').textContent = 'Looking up ' + email + '…';
+    try {
+      const { data: prof } = await sb.from('profiles').select('id,email').ilike('email', email).maybeSingle();
+      if (!prof) { $('#comp_msg').textContent = "No account found with that email — they need to sign up in the app first."; return; }
+      await proApi('/pro/admin/comp', { user_id: prof.id, on: true, note: $('#comp_note').value.trim() || null });
+      $('#comp_email').value = ''; $('#comp_note').value = ''; proMembers();
+    } catch (e) { $('#comp_msg').textContent = e.message || String(e); }
+  };
+}
+
 
 
 // ---------- shared: numbers & charts ----------
@@ -480,7 +555,7 @@ async function settings() {
   const input = (r) => typeof r.value === 'boolean' ? `<input type="checkbox" data-cfg="${esc(r.key)}" ${r.value ? 'checked' : ''} style="width:auto">`
     : `<input data-cfg="${esc(r.key)}" value="${esc(r.value == null ? '' : r.value)}" placeholder="(empty = none)">`;
   const off = (cfgRows.find((r) => r.key === 'features_off')?.value) || [];
-  const KILL = [['new_maps', '⏪ OLD MAPS (undo fix-140): tick to bring back the old satellite, HD bottom and contour pictures on every phone'], ['wind', 'Wind map'], ['radar', 'Radar'], ['sst', 'Water temperature'], ['chl', 'Chlorophyll / water color'], ['breaks', 'Temperature breaks'],
+  const KILL = [['new_maps', '⏪ OLD MAPS (undo fix-140): tick to bring back the old satellite, HD bottom and contour pictures on every phone'], ['smooth_radar', '⏪ OLD RADAR LOOK (undo fix-143): tick to show NOAA’s own blocky radar again'], ['wind', 'Wind map'], ['radar', 'Radar'], ['sst', 'Water temperature'], ['chl', 'Chlorophyll / water color'], ['breaks', 'Temperature breaks'],
     ['bathy', 'Seafloor shading'], ['contours', 'Depth contours'], ['buoys', 'Buoys'], ['catches', 'Catch map'], ['buddies', 'Crew / buddy boats'], ['air', 'Air traffic'], ['spotHist', 'Spotter activity (history)'],
     ['spots', 'Preloaded spots'], ['marinas', 'Marinas'], ['docks', 'Docks & piers'], ['fuel', 'Fuel docks'], ['pumpout', 'Pump-outs'], ['ramps', 'Launch ramps'], ['bait', 'Bait'],
     ['rules', 'MPAs & rules'], ['sci', 'San Clemente closures'], ['hazards', 'Hazards'], ['relief', 'Relief map style'], ['satellite', 'Satellite map style'], ['chart_helper', 'Chart helper (falls back to the plain NOAA chart)'], ['layer_order', 'Map layer order (boat always on top) — takes effect next app start'], ['bathyHd', 'HD bottom']];

@@ -19,6 +19,20 @@ channel 16 or call the Coast Guard.
 
 **Advertisers** using the Ad Studio must submit truthful, legal ads; we may decline or remove any ad.
 
+**Channel Nav Pro subscription (auto-renewing).** The spotter-plane features (circling/likely-spotter highlights,
+their flight loops, circling alerts and spotter history) are **Channel Nav Pro**, a paid subscription. New members get
+a **30-day free trial** with no card. After the trial, Pro is **$4.99 per month** and **automatically renews each month**
+until you cancel. We will charge your payment method $4.99 at the start of each monthly period. Payment is processed
+securely by Stripe; we never store your full card details.
+
+- **Cancel anytime.** Open the app (Me → Channel Nav Pro → Manage) or your subscription page to cancel in one tap.
+  When you cancel, your Pro access continues until the end of the month you already paid for, and you are not charged
+  again.
+- **Refunds.** If you believe you were charged in error, contact us at the support email and we can issue a refund
+  through Stripe. Except where required by law, payments are otherwise non-refundable once a monthly period has begun.
+- **Price changes.** If the price changes, we will tell you in advance and you can cancel before it takes effect.
+- **California members:** you may cancel at any time as described above, with no fee, online.
+
 **Your account** can be deleted at any time in the app (Me → Delete my account).
 
 **No guarantees.** Fishing reports and conditions are not a promise that fish are present. The service is provided

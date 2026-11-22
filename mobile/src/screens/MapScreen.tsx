@@ -30,6 +30,7 @@ import { AirCard, AirChip, AirListSheet, AirMapLayer, WatchedPathLayer, useAirTr
 import { SpotterHistoryBar, SpotterHistoryLayer, SpotterSessionCard, useSpotterHistory } from '../components/SpotterHistory';
 import type { SpotSession } from '../spotterHistory';
 import { usePro } from '../pro';
+import { ProPaywall } from '../components/ProPaywall';
 import { HoopBanner, HoopMapLayer, HoopOrderSheet, HoopPanel, HoopPastLayer } from '../components/Hoop';
 import * as H from '../hoop';
 import { deg3 as mDeg3, legs as mLegs, measureFC, movePoint, type MPt } from '../measure';
@@ -812,7 +813,8 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   // Live air traffic: planes over the water, circling / likely-spotter planes highlighted (components/AirTraffic.tsx)
   const air = useAirTraffic(!!layers.on.air);
   const pro = usePro();
-  const proUpsell = () => Alert.alert('Spotter planes · Pro', 'See which planes are circling low over the water — usually a spotter sitting on fish — with their loops, plus alerts when one starts circling near you.\n\nPro sign-up is coming soon.', [{ text: 'OK' }]);
+  const [paywall, setPaywall] = useState(false);
+  const proUpsell = () => setPaywall(true);
   const airWatch = useWatchList();
   const watchedPlane = useCallback((p: Plane) => airWatch.find(p), [airWatch.list]);
   const [airListOpen, setAirListOpen] = useState(false);
@@ -1163,7 +1165,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
           trackUserLocation={nav && follow ? undefined : orient === 'heading' ? 'heading' : orient === 'course' ? 'course' : undefined}
           onTrackUserLocationChange={(e: any) => { if (e?.nativeEvent?.trackUserLocation == null && orient !== 'north') setOrient('north'); }} />
         {orderOn !== null ? <SafeLayer name="ocean" resetKey={JSON.stringify(layers.on)}>
-          <MapLayers newMaps={newMaps} catalog={catalog} s={layers} compareOffset={compareOffset} radarPlaying={radarPlaying} onRadarLabel={setRadarLabel} onBuoyPress={(p) => { featurePressAt.current = Date.now(); setSel(null); setBuoy(p); }} />
+          <MapLayers newMaps={newMaps} smoothRadar={!killed.includes('smooth_radar')} catalog={catalog} s={layers} compareOffset={compareOffset} radarPlaying={radarPlaying} onRadarLabel={setRadarLabel} onBuoyPress={(p) => { featurePressAt.current = Date.now(); setSel(null); setBuoy(p); }} />
         </SafeLayer> : null}
         {/* MPAs on top of every overlay so they're never hidden under relief or satellite */}
         {orderOn !== null ? <RulesLayers data={rules} showProtected={layers.on.rules} showHazards={layers.on.hazards}
@@ -1421,6 +1423,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
       {regsOpen ? <RegsSheet onClose={() => setRegsOpen(false)} /> : null}
       {today ? <TodaySheet onClose={() => setToday(false)} onOpenCatchMap={() => { setToday(false); setLayers((p) => ({ ...p, on: { ...p.on, catches: true } })); setCatchHours(24); }} /> : null}
       {toast ? <View style={st.toast} pointerEvents="none"><Text style={st.toastT}>{toast}</Text></View> : null}
+      <ProPaywall visible={paywall} onClose={() => setPaywall(false)} />
       {panel === 'search' ? <SearchSheet boat={here()} center={view ? { lat: (view.minLat + view.maxLat) / 2, lon: (view.minLon + view.maxLon) / 2 } : null} mySpots={mySpots} publicSpots={publicSpots} harbors={harborFc} onPick={onSearchPick} onClose={() => setPanel('none')} /> : null}
     </View>
   );

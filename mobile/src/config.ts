@@ -102,7 +102,11 @@ export const DEMO_EMAIL = (process.env.EXPO_PUBLIC_DEMO_EMAIL ?? '').toLowerCase
  *  No %-codes in the address (see CHART_HELPER). */
 export const NOAA_RADAR = 'https://mapservices.weather.noaa.gov/eventdriven/rest/services/radar/radar_base_reflectivity_time/ImageServer/exportImage'
   + '?bbox={bbox-epsg-3857}&bboxSR=3857&imageSR=3857&size=1024,1024&format=png&transparent=true&interpolation=RSP_BilinearInterpolation&f=image';
-export const radarAt = (ms: number) => `${NOAA_RADAR}&time=${ms - 10 * 60000},${ms}`;
+/** Nov 17 (fix-143): smooth Google-style radar through the chart helper (drawn by our server from the same NOAA radar).
+ *  smooth=false (Admin off-switch "smooth_radar", or no chart helper) = NOAA's own picture as before. */
+export const radarAt = (ms: number, smooth = true) => (smooth && CHART_SETTINGS_AVAILABLE
+  ? `${CHART_HELPER}/radar/{z}/{x}/{y}.png?t=${Math.floor(ms / 300000) * 300000}`
+  : `${NOAA_RADAR}&time=${ms - 10 * 60000},${ms}`);
 export const RADAR_ATTRIBUTION = 'NOAA MRMS radar';
 
 /** True only for a tile/data address the map engine can safely load. A blank address or one with % codes

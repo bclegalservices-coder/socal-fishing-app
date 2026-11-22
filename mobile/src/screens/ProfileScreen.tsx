@@ -22,6 +22,8 @@ import { AppearanceScreen, appearanceSummary } from '../components/ThemePicker';
 import { AWAKE_LABELS, setAwakeMode, useAwakeMode, type AwakeMode } from '../screenAwake';
 import { FULL_TEXT } from '../legal';
 import { AppSwitch } from '../components/form';
+import { usePro } from '../pro';
+import { ProPaywall } from '../components/ProPaywall';
 
 export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowOnMap: (lat: number, lon: number, name: string) => void; onOpenSpots?: () => void; spotCount?: number }) {
   const st = useSt();
@@ -68,8 +70,10 @@ export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowO
       <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled"><Account session={session} /></ScrollView></View>
   );
 
+  const [proPay, setProPay] = useState(false);
   return (
     <View style={st.page}>
+      <ProPaywall visible={proPay} onClose={() => setProPay(false)} />
       <ScreenHeader title="Me" subtitle={session ? session.user.email ?? undefined : 'Not signed in — everything still works on this phone'} />
       <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         {!supabaseReady ? <Card tone="warn"><Note>Sign-in isn't configured yet: add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to mobile/.env.</Note></Card>
@@ -82,6 +86,7 @@ export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowO
           <ListRow icon="pricetag-outline" iconColor={colors.ok} title="Saved coupons" subtitle="Deals you saved from sponsors" onPress={() => setPage('coupons')} last />
         </ListGroup>
 
+        <ProRow onOpen={() => setProPay(true)} />
         <SectionLabel>On the water</SectionLabel>
         <ListGroup>
           <ListRow icon="cloud-download-outline" title="Offline maps" subtitle="Charts, seafloor, rules and tides saved for no-signal days" onPress={() => setPage('offline')} />
@@ -327,4 +332,23 @@ function AwakeRow({ last }: { last?: boolean }) {
     ...(['always', 'active', 'off'] as AwakeMode[]).map((k) => ({ text: `${k === m ? '✓ ' : ''}${AWAKE_LABELS[k]}`, onPress: () => setAwakeMode(k) })),
     { text: 'Cancel', style: 'cancel' as const }]);
   return <ListRow icon="phone-portrait-outline" iconColor={colors.accent} title="Keep screen on" subtitle={AWAKE_LABELS[m]} onPress={pick} last={last} />;
+}
+
+
+function ProRow({ onOpen }: { onOpen: () => void }) {
+  const pro = usePro();
+  if (!pro.gated) return null;                 // spotter planes are free for everyone right now
+  const sub = pro.status === 'comp' ? 'Free Pro — enjoy'
+    : pro.status === 'active' ? (pro.cancelAtPeriodEnd ? 'Ending soon · tap to resume' : '$4.99/month · tap to manage or cancel')
+    : pro.status === 'past_due' ? 'Payment issue · tap to fix'
+    : pro.status === 'trialing' ? `Free trial — ${pro.trialDaysLeft ?? 0} day${pro.trialDaysLeft === 1 ? '' : 's'} left`
+    : 'Spotter planes · start your free trial';
+  return (
+    <>
+      <SectionLabel>Channel Nav Pro</SectionLabel>
+      <ListGroup>
+        <ListRow icon="airplane" iconColor="#FF5A00" title={pro.pro ? 'Channel Nav Pro' : 'Get Channel Nav Pro'} subtitle={sub} onPress={onOpen} last />
+      </ListGroup>
+    </>
+  );
 }

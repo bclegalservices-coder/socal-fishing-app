@@ -13,7 +13,9 @@ const idOf = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h
 
 type Props = { catalog: Catalog | null; s: LayerState; compareOffset: number | null; radarPlaying: boolean; onBuoyPress: (props: any) => void; onRadarLabel?: (label: string | null) => void;
   /** Nov 12: new maps on (Admin off-switch "new_maps" turns them off → the old satellite, HD bottom and contours). */
-  newMaps?: boolean };
+  newMaps?: boolean;
+  /** Nov 17: smooth Google-style radar (Admin off-switch "smooth_radar" → NOAA's own picture). */
+  smoothRadar?: boolean };
 
 /** Nov 12: does the chart helper have the sharp-satellite key? Asked once per app start, only when satellite is on. */
 let satSharpKnown: boolean | null = null;
@@ -53,7 +55,7 @@ export function breakFilter(level: number) {
   return f;
 }
 
-export function MapLayers({ catalog, s, compareOffset, radarPlaying, onBuoyPress, onRadarLabel, newMaps = false }: Props) {
+export function MapLayers({ catalog, s, compareOffset, radarPlaying, onBuoyPress, onRadarLabel, newMaps = false, smoothRadar = true }: Props) {
   const night = useTheme().mode === 'night';
   const offset = compareOffset ?? DAY_OFFSETS[s.dayIndex] ?? 0;
   const sst = pickDate(grid(catalog, 'sst')?.dates, offset);
@@ -77,15 +79,15 @@ export function MapLayers({ catalog, s, compareOffset, radarPlaying, onBuoyPress
     // Real radar every 10 minutes for the last hour (NOAA MRMS), times rounded so map squares are reused.
     const step = 5 * 60000;
     const now = Math.floor((Date.now() - 4 * 60000) / step) * step;   // newest image is usually ~4 min old
-    for (let m = 60; m >= 10; m -= 10) out.push({ tiles: radarAt(now - m * 60000), label: `Radar · ${t12(new Date(now - m * 60000))}` });
-    out.push({ tiles: radarAt(now), label: `Radar · now ${t12(new Date(now))}` });
+    for (let m = 60; m >= 10; m -= 10) out.push({ tiles: radarAt(now - m * 60000, smoothRadar), label: `Radar · ${t12(new Date(now - m * 60000))}` });
+    out.push({ tiles: radarAt(now, smoothRadar), label: `Radar · now ${t12(new Date(now))}` });
     const fc = ((w as any)?.radar_forecast?.frames ?? []) as { valid: string; tiles: string | null }[];
     for (const f of fc) {
       const v = new Date(f.valid);
       if (v.getTime() > now + 10 * 60000) out.push({ tiles: f.tiles, label: `Forecast · ${t12(v)}${f.tiles ? '' : ' · no rain'}` });
     }
     return out.filter((f) => f.tiles == null || (typeof f.tiles === 'string' && f.tiles.startsWith('http')));
-  }, [radar, w]);
+  }, [radar, w, smoothRadar]);
   const liveIndex = Math.max(0, frames.findIndex((f) => f.label.startsWith('Radar · now')));
   const [frame, setFrame] = useState(liveIndex);
   // Slow, readable loop: 1.2 s per frame, a 2.5 s pause on "now" and on the last frame before it starts over.
