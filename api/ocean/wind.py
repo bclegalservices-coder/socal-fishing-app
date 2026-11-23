@@ -81,20 +81,34 @@ def speed_tiles(store, lats, lons, u, v, base: str, bbox: tuple, mask=None) -> i
 
 
 def radar_tiles(store, lats, lons, dbz, base: str, bbox: tuple) -> int:
-    """Forecast-radar map squares for one hour (only squares with rain are saved)."""
-    from .colormaps import apply
-    from .grid import Grid
-    from .tiles import render, tiles_for_bbox
+    """Forecast-radar map squares for one hour (only squares with rain are saved). Nov 17 (fix-143): the same smooth
+    Google-style look as the live radar (radarlook.py) instead of NOAA's blocky color steps."""
+    from scipy.ndimage import map_coordinates
+    from . import radarlook as L
+    from .tiles import tile_bounds, tiles_for_bbox
     if dbz is None:
         return 0
-    v = np.where(np.asarray(dbz) >= RADAR_DBZ["min"], dbz, np.nan).astype(np.float32)
+    lats = np.asarray(lats, dtype=np.float64); lons = np.asarray(lons, dtype=np.float64)
+    v = np.where(np.asarray(dbz) >= L.MIN_DBZ, dbz, np.nan).astype(np.float32)
     if not np.isfinite(v).any():
         return 0
-    g = Grid(np.asarray(lats, dtype=np.float64), np.asarray(lons, dtype=np.float64), v, {"units": "dBZ"})
+    sm, cover = L.smooth(v, L.SOFT * 1.2)                  # on the model grid (~3 km cells)
+    smf = np.nan_to_num(sm, nan=-99.0)
     n = 0
+    size = 256
     for z in range(5, 9):
         for zz, x, y in tiles_for_bbox(bbox, z):
-            png = render(g, zz, x, y, lambda val: apply(val, RADAR_DBZ, 230))
+            w, s_, e, nn = tile_bounds(zz, x, y)
+            k = (np.arange(size) + 0.5) / size
+            lon = w + (e - w) * k
+            N = 2 ** zz
+            lat = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (y + k) / N))))
+            fi = (lat - lats[0]) / (lats[1] - lats[0])
+            fj = (lon - lons[0]) / (lons[1] - lons[0])
+            FI, FJ = np.meshgrid(fi, fj, indexing="ij")
+            d = map_coordinates(smf, [FI, FJ], order=1, mode="constant", cval=-99.0)
+            c = map_coordinates(cover, [FI, FJ], order=1, mode="constant", cval=0.0)
+            png = L.png(L.colorize(np.where(d > -50, d, np.nan), c))
             if png:
                 store.put(f"{base}/{zz}/{x}/{y}.png", png, "image/png")
                 n += 1
