@@ -26,8 +26,7 @@ import { analyze, at as tripAt, autoName, placesFromHarbors, speedLines, type Tr
 import { exportTrackGPX } from '../io/transfer';
 import { MeasureCard } from '../components/MeasureCard';
 import { RegsSheet, refreshRegsWeekly } from '../components/RegsSheet';
-import { AirCard, AirChip, AirListSheet, AirMapLayer, WatchedPathLayer, blockAir, useAirTraffic, useWatchList, useWatchedPaths, type Plane } from '../components/AirTraffic';
-import { MyPlanes } from '../components/MyPlanes';
+import { AirCard, AirChip, AirListSheet, AirMapLayer, WatchedPathLayer, blockAir, useAirTraffic, useWatchedPaths, type Plane, type Watch } from '../components/AirTraffic';
 import { usePlaneLists } from '../planes';
 import { SpotterHistoryBar, SpotterHistoryLayer, SpotterSessionCard, useSpotterHistory } from '../components/SpotterHistory';
 import type { SpotSession } from '../spotterHistory';
@@ -817,15 +816,17 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   const pro = usePro();
   const [paywall, setPaywall] = useState(false);
   const proUpsell = () => setPaywall(true);
-  const airWatch = useWatchList();
-  const watchedPlane = useCallback((p: Plane) => airWatch.find(p), [airWatch.list]);
   const planeLists = usePlaneLists();
+  const watchedPlane = useCallback((p: Plane): Watch | undefined => {
+    const s = planeLists.watchedOf(p);
+    return s ? { hex: p.hex, reg: p.reg, name: s.params.label || p.reg || p.hex.toUpperCase() } : undefined;
+  }, [planeLists.watchedOf]);
   const airVisible = useMemo(() => blockAir(air, planeLists.blocked), [air, planeLists.blocked]);
   const [airListOpen, setAirListOpen] = useState(false);
-  const [myPlanes, setMyPlanes] = useState(false);
   const whales = useWhales(!!layers.on.whales, view, whaleBump);
   // Nov 1: watched planes' recorded flight paths (server keeps up to 6 h for them)
-  const watchedPaths = useWatchedPaths(!!layers.on.air && !pro.locked, airWatch.list.map((w) => w.hex));
+  const watchHexes = useMemo(() => planeLists.watch.map((w) => w.params.hex).filter((h): h is string => !!h), [planeLists.watch]);
+  const watchedPaths = useWatchedPaths(!!layers.on.air && !pro.locked, watchHexes);
   const airPlane = airSel ? air?.planes.find((p) => p.hex === airSel) ?? null : null;
   // Spotter activity (Oct 29): the real recorded loops of likely spotter planes, last 3–24 h, colored by time
   const spotHistOn = !!layers.on.spotHist && !pro.locked;
@@ -1068,16 +1069,12 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
       onGo={() => { setSpotSel(null); goTo([{ lat: c[1], lon: c[0], name: nm }], nm); track('spot_hist_goto'); }} />;
   } else if (airPlane && layers.on.air) {
     bottom = <AirCard p={pro.locked ? { ...airPlane, circling: false, spotter: false, circles: 0 } : airPlane} locked={pro.locked} onUpsell={proUpsell}
-      watch={pro.locked ? undefined : watchedPlane(airPlane)} boat={here()} credit={air?.credit ?? 'Aircraft data: ADS-B network'}
-      onWatch={(name) => { airWatch.add(airPlane, name); track('air_watch_added'); }} onUnwatch={() => airWatch.remove(airPlane)}
+      boat={here()} credit={air?.credit ?? 'Aircraft data: ADS-B network'}
+      saved={!!planeLists.watchedOf(airPlane)}
+      onSave={async () => { await planeLists.addWatch({ hex: airPlane.hex, tail: airPlane.reg ?? undefined, label: airPlane.reg || airPlane.callsign || airPlane.hex.toUpperCase() }); track('air_saved'); }}
+      onUnsave={async () => { await planeLists.unwatchPlane(airPlane); }}
       onCenter={() => camera.current?.setStop({ center: [airPlane.lon, airPlane.lat], duration: 500 }).catch(() => {})}
-      alerting={!!planeLists.watchedOf(airPlane)}
-      onAlertToggle={async () => {
-        const w = planeLists.watchedOf(airPlane);
-        if (w) { await planeLists.remove(w.id); }
-        else { await planeLists.addWatch({ hex: airPlane.hex, tail: airPlane.reg ?? undefined, label: watchedPlane(airPlane)?.name || airPlane.reg || airPlane.callsign || airPlane.hex.toUpperCase() }); track('air_alert_added'); }
-      }}
-      onBlock={() => Alert.alert('Block this plane?', "It'll be hidden on your map and you won't get alerts about it. Unblock it anytime in “My planes”.", [
+      onBlock={() => Alert.alert('Block this plane?', "It'll be hidden on your map and you won't get alerts about it. Unblock it anytime in the Planes list.", [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Block', style: 'destructive', onPress: async () => { await planeLists.addBlock({ hex: airPlane.hex, tail: airPlane.reg ?? undefined, label: airPlane.reg || airPlane.hex.toUpperCase() }); setAirSel(null); track('air_blocked'); } }])}
       onClose={() => setAirSel(null)} />;
@@ -1153,9 +1150,15 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   return (
     <View style={st.root}>
       {awake === 'always' || (awake === 'active' && (nav || active || hoop)) ? <StayAwake /> : null}
-      {layers.on.air && !pro.locked ? <AirListSheet data={airVisible} visible={airListOpen} boat={here()} watched={watchedPlane}
-        onPick={(p) => { setAirListOpen(false); jumpToPlane(p); track('air_list_pick', { spotter: p.spotter }); }} onClose={() => setAirListOpen(false)}
-        onManage={() => { setAirListOpen(false); setMyPlanes(true); }} /> : null}
+      {layers.on.air && !pro.locked ? <AirListSheet data={airVisible} visible={airListOpen} boat={here()} onClose={() => setAirListOpen(false)}
+        onPick={(p) => { setAirListOpen(false); jumpToPlane(p); track('air_list_pick', { spotter: p.spotter }); }}
+        watch={planeLists.watch} block={planeLists.block} isSaved={(p) => !!planeLists.watchedOf(p)}
+        onSave={(p) => { planeLists.addWatch({ hex: p.hex, tail: p.reg ?? undefined, label: p.reg || p.callsign || p.hex.toUpperCase() }); track('air_saved'); }}
+        onUnsave={(p) => planeLists.unwatchPlane(p)}
+        onBlock={(p) => planeLists.addBlock({ hex: p.hex, tail: p.reg ?? undefined, label: p.reg || p.hex.toUpperCase() })}
+        onAddTail={(t) => planeLists.addWatch({ tail: t, label: t })}
+        onBlockTail={(t) => planeLists.addBlock({ tail: t, label: t })}
+        onRemoveSub={(id) => planeLists.remove(id)} /> : null}
       {hoop ? <HoopOrderSheet set={hoop} now={hoopNow} visible={hoopOrderOpen} onMove={(no, dir) => setHoop(H.moveInLine(hoop, no, dir))} onClose={() => setHoopOrderOpen(false)} /> : null}
       <MapView style={StyleSheet.absoluteFill} mapStyle={mapStyle as any} attribution logo={false} compass={false}
         onPress={onMapPress} onLongPress={onLongPress}
@@ -1439,7 +1442,6 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
       {today ? <TodaySheet onClose={() => setToday(false)} onOpenCatchMap={() => { setToday(false); setLayers((p) => ({ ...p, on: { ...p.on, catches: true } })); setCatchHours(24); }} /> : null}
       {toast ? <View style={st.toast} pointerEvents="none"><Text style={st.toastT}>{toast}</Text></View> : null}
       <ProPaywall visible={paywall} onClose={() => setPaywall(false)} />
-      <MyPlanes visible={myPlanes} onClose={() => setMyPlanes(false)} locked={pro.locked} onUpsell={proUpsell} />
       {panel === 'search' ? <SearchSheet boat={here()} center={view ? { lat: (view.minLat + view.maxLat) / 2, lon: (view.minLon + view.maxLon) / 2 } : null} mySpots={mySpots} publicSpots={publicSpots} harbors={harborFc} onPick={onSearchPick} onClose={() => setPanel('none')} /> : null}
     </View>
   );

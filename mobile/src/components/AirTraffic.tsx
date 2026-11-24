@@ -2,7 +2,7 @@
 // low and slow over the ocean is usually a fish-spotter plane sitting on a school. Data: the server's GET /air
 // (ADS-B, shared by hobbyist receivers), refreshed every 10 s while the layer is on and the app is open.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Easing, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Animated, AppState, Easing, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { GeoJSONSource, Layer, Marker } from '@maplibre/maplibre-react-native';
@@ -213,58 +213,143 @@ export function AirChip({ data, onList, locked, gated, onUpsell }: { data: AirDa
 }
 
 /** Nov 1: every plane the app knows about right now — spotters & circling first, then watched, then nearest. */
-export function AirListSheet({ data, visible, boat, watched, onPick, onClose, onManage }: {
-  data: AirData | null; visible: boolean; boat: { lat: number; lon: number } | null; watched: (p: Plane) => Watch | undefined;
-  onPick: (p: Plane) => void; onClose: () => void; onManage?: () => void;
+type PlaneListItem = { id: string; params: { hex?: string; tail?: string; label?: string } };
+
+/** Nov 23: the Planes hub — Nearby / Watching / Blocked tabs, a search box, and one-tap Save / Block on every row. */
+export function AirListSheet({ data, visible, boat, onPick, onClose, watch, block, isSaved, onSave, onUnsave, onBlock, onAddTail, onBlockTail, onRemoveSub }: {
+  data: AirData | null; visible: boolean; boat: { lat: number; lon: number } | null; onPick: (p: Plane) => void; onClose: () => void;
+  watch: PlaneListItem[]; block: PlaneListItem[]; isSaved: (p: Plane) => boolean;
+  onSave: (p: Plane) => void; onUnsave: (p: Plane) => void; onBlock: (p: Plane) => void;
+  onAddTail: (tail: string) => void; onBlockTail: (tail: string) => void; onRemoveSub: (id: string) => void;
 }) {
   const st = useSt();
-  const rows = useMemo(() => (data?.planes ?? []).map((p) => {
-    const w = watched(p);
-    const nm = boat ? distanceNm(boat.lat, boat.lon, p.lat, p.lon) : null;
-    const brg = boat ? bearingTrue(boat.lat, boat.lon, p.lat, p.lon) : null;
-    const rank = p.spotter ? 0 : p.circling ? 1 : w ? 2 : 3;
-    return { p, w, nm, brg, rank };
-  }).sort((a, b) => a.rank - b.rank || (a.nm ?? 1e9) - (b.nm ?? 1e9)), [data, boat, watched]);
+  const [tab, setTab] = useState<'nearby' | 'watching' | 'blocked'>('nearby');
+  const [q, setQ] = useState('');
+  const [addW, setAddW] = useState('');
+  const [addB, setAddB] = useState('');
+  const query = q.trim().toUpperCase().replace(/\s+/g, '');
+  const rows = useMemo(() => {
+    let list = (data?.planes ?? []).map((p) => ({
+      p, nm: boat ? distanceNm(boat.lat, boat.lon, p.lat, p.lon) : null, brg: boat ? bearingTrue(boat.lat, boat.lon, p.lat, p.lon) : null,
+      rank: p.spotter ? 0 : p.circling ? 1 : isSaved(p) ? 2 : 3,
+    }));
+    if (query) list = list.filter(({ p }) => (p.reg || '').toUpperCase().includes(query) || (p.callsign || '').toUpperCase().includes(query) || p.hex.toUpperCase().includes(query));
+    return list.sort((a, b) => a.rank - b.rank || (a.nm ?? 1e9) - (b.nm ?? 1e9));
+  }, [data, boat, isSaved, query]);
+
+  const Tab = ({ k, label, n }: { k: 'nearby' | 'watching' | 'blocked'; label: string; n: number }) => (
+    <Pressable onPress={() => setTab(k)} style={[st.tab, tab === k && st.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
+      <Text style={[st.tabT, tab === k && st.tabTOn]}>{label}</Text>
+      <View style={[st.tabN, tab === k && st.tabNOn]}><Text style={st.tabNT}>{n}</Text></View>
+    </Pressable>
+  );
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={st.dim} onPress={onClose} />
       <View style={st.sheet}>
         <View style={st.sheetHead}>
           <MaterialCommunityIcons name="airplane" size={20} color={colors.live} />
-          <Text style={st.sheetT}>Planes nearby · {rows.length}</Text>
-          {onManage ? (
-            <Pressable onPress={onManage} hitSlop={8} style={st.manageBtn} accessibilityRole="button" accessibilityLabel="My saved and blocked planes">
-              <Ionicons name="star" size={14} color={AIR_COLORS.watched} /><Text style={st.manageT}>My planes</Text>
-            </Pressable>
-          ) : null}
+          <Text style={st.sheetT}>Planes</Text>
           <Pressable onPress={onClose} hitSlop={10} style={st.sheetX} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={20} color={colors.text} /></Pressable>
         </View>
-        <Text style={st.sheetS}>Over the water, from live ADS-B. Tap one to show it on the map.</Text>
-        <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ paddingBottom: 8 }}>
-          {rows.map(({ p, w, nm, brg }) => {
-            const c = w ? AIR_COLORS.watched : p.spotter ? AIR_COLORS.spotter : p.circling ? AIR_COLORS.circling : p.kind === 'heli' ? AIR_COLORS.heli : colors.muted;
-            const model = planeModel(p);
-            const tag = p.spotter ? 'Likely spotter' : p.circling ? 'Circling' : w ? 'Watching' : null;
-            return (
-              <Pressable key={p.hex} onPress={() => onPick(p)} style={({ pressed }) => [st.lRow, pressed && { opacity: 0.6 }]} accessibilityRole="button"
-                accessibilityLabel={`${planeTitle(p, w)}, ${model ?? ''}, ${altText(p.alt_ft)}${nm != null ? `, ${nm.toFixed(1)} nautical miles` : ''}`}>
-                <View style={[st.lIcon, { backgroundColor: c }]}>
-                  <MaterialCommunityIcons name={p.kind === 'heli' ? 'helicopter' : 'airplane'} size={18} color="#FFFFFF" style={{ transform: [{ rotate: `${(p.track ?? 0) - 45}deg` }] }} />
+
+        <View style={st.search}>
+          <Ionicons name="search" size={17} color={colors.faint} />
+          <TextInput value={q} onChangeText={setQ} placeholder="Search by tail number or name…" placeholderTextColor={colors.faint} autoCapitalize="characters" autoCorrect={false} style={st.searchIn} />
+          {q ? <Pressable onPress={() => setQ('')} hitSlop={8}><Ionicons name="close-circle" size={18} color={colors.faint} /></Pressable> : null}
+        </View>
+
+        <View style={st.tabs}>
+          <Tab k="nearby" label="Nearby" n={data?.planes.length ?? 0} />
+          <Tab k="watching" label="Watching" n={watch.length} />
+          <Tab k="blocked" label="Blocked" n={block.length} />
+        </View>
+
+        {tab === 'nearby' ? (
+          <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+            {query && !rows.length ? (
+              <View style={st.quick}>
+                <Text style={st.lSub}>No “{query}” in the air right now — add it anyway:</Text>
+                <View style={st.quickRow}>
+                  <Pressable onPress={() => { onAddTail(query); setQ(''); setTab('watching'); }} style={({ pressed }) => [st.quickBtn, st.quickSave, pressed && { opacity: 0.85 }]} accessibilityRole="button"><Ionicons name="star" size={16} color="#FFFFFF" /><Text style={st.quickBtnT}>Save {query}</Text></Pressable>
+                  <Pressable onPress={() => { onBlockTail(query); setQ(''); setTab('blocked'); }} style={({ pressed }) => [st.quickBtn, st.quickBlock, pressed && { opacity: 0.85 }]} accessibilityRole="button"><Ionicons name="close-circle-outline" size={16} color={colors.alert} /><Text style={[st.quickBtnT, { color: colors.alert }]}>Block {query}</Text></Pressable>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <Text style={st.lTitle} numberOfLines={1}>{planeTitle(p, w)}</Text>
-                    {tag ? <View style={[st.lTag, { backgroundColor: c }]}><Text style={st.lTagT}>{tag}</Text></View> : null}
+              </View>
+            ) : null}
+            {rows.map(({ p, nm, brg }) => {
+              const sv = isSaved(p);
+              const c = sv ? AIR_COLORS.watched : p.spotter ? AIR_COLORS.spotter : p.circling ? AIR_COLORS.circling : p.kind === 'heli' ? AIR_COLORS.heli : AIR_COLORS.plane;
+              const model = planeModel(p);
+              const tag = p.spotter ? 'Likely spotter' : p.circling ? 'Circling' : sv ? 'Saved' : null;
+              return (
+                <View key={p.hex} style={st.lRow}>
+                  <Pressable onPress={() => onPick(p)} style={({ pressed }) => [st.lBody, pressed && { opacity: 0.6 }]} accessibilityRole="button"
+                    accessibilityLabel={`${planeTitle(p)}, ${model ?? ''}, ${altText(p.alt_ft)}${nm != null ? `, ${nm.toFixed(1)} nautical miles` : ''}`}>
+                    <View style={[st.lIcon, { backgroundColor: c }]}>
+                      <MaterialCommunityIcons name={p.kind === 'heli' ? 'helicopter' : 'airplane'} size={18} color="#FFFFFF" style={{ transform: [{ rotate: `${(p.track ?? 0) - 45}deg` }] }} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={st.lTitle} numberOfLines={1}>{planeTitle(p)}</Text>
+                        {tag ? <View style={[st.lTag, { backgroundColor: c }]}><Text style={st.lTagT}>{tag}</Text></View> : null}
+                      </View>
+                      <Text style={st.lSub} numberOfLines={1}>{[model, p.reg && p.reg !== planeTitle(p) ? p.reg : null].filter(Boolean).join(' · ') || 'Aircraft'}</Text>
+                      <Text style={st.lSub} numberOfLines={1}>{altText(p.alt_ft)} · {p.gs_kt != null ? `${Math.round(p.gs_kt)} kt` : '— kt'}{nm != null && brg != null ? ` · ${nm.toFixed(1)} NM ${cardinal(brg)}` : ''}</Text>
+                    </View>
+                  </Pressable>
+                  <View style={st.rowActs}>
+                    <Pressable onPress={() => (sv ? onUnsave(p) : onSave(p))} style={({ pressed }) => [st.rAct, sv && st.rActSave, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel={sv ? 'Saved — tap to remove' : 'Save and get alerts'}>
+                      <Ionicons name={sv ? 'star' : 'star-outline'} size={19} color={sv ? AIR_COLORS.watched : colors.muted} />
+                    </Pressable>
+                    <Pressable onPress={() => onBlock(p)} style={({ pressed }) => [st.rAct, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Block this plane">
+                      <Ionicons name="close-circle-outline" size={19} color={colors.alert} />
+                    </Pressable>
                   </View>
-                  <Text style={st.lSub} numberOfLines={1}>{[model, p.reg && p.reg !== planeTitle(p, w) ? p.reg : null].filter(Boolean).join(' · ') || 'Aircraft'}</Text>
-                  <Text style={st.lSub} numberOfLines={1}>{altText(p.alt_ft)} · {p.gs_kt != null ? `${Math.round(p.gs_kt)} kt` : '— kt'}{nm != null && brg != null ? ` · ${nm.toFixed(1)} NM ${cardinal(brg)}` : ''}</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.faint} />
-              </Pressable>
-            );
-          })}
-          {!rows.length ? <Text style={st.lSub}>No planes over the water right now.</Text> : null}
-        </ScrollView>
+              );
+            })}
+            {!rows.length && !query ? <Text style={st.lSub}>No planes over the water right now.</Text> : null}
+          </ScrollView>
+        ) : null}
+
+        {tab === 'watching' ? (
+          <View>
+            <Text style={st.sheetS}>Add a plane by tail number and you'll get a push whenever it's airborne off the coast — even if it isn't flying right now.</Text>
+            <View style={st.addRow}>
+              <TextInput value={addW} onChangeText={setAddW} placeholder="Add a plane — e.g. N123SP" placeholderTextColor={colors.faint} autoCapitalize="characters" autoCorrect={false} style={st.addIn} />
+              <Pressable onPress={() => { const t = addW.trim(); if (t) { onAddTail(t); setAddW(''); } }} style={({ pressed }) => [st.addBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button"><Text style={st.addBtnT}>Add</Text></Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 330 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+              {watch.length ? watch.map((w) => (
+                <View key={w.id} style={st.subRow}>
+                  <View style={[st.subDot, { backgroundColor: AIR_COLORS.watched }]}><Ionicons name="star" size={14} color="#FFFFFF" /></View>
+                  <Text style={st.subT} numberOfLines={1}>{w.params.label || w.params.tail || w.params.hex}</Text>
+                  <Pressable onPress={() => onRemoveSub(w.id)} hitSlop={8} style={st.subTrash} accessibilityRole="button" accessibilityLabel="Remove"><Ionicons name="trash-outline" size={18} color={colors.alert} /></Pressable>
+                </View>
+              )) : <Text style={st.lSub}>No saved planes yet. Tap the ☆ on any plane, or add one above.</Text>}
+            </ScrollView>
+          </View>
+        ) : null}
+
+        {tab === 'blocked' ? (
+          <View>
+            <Text style={st.sheetS}>Blocked planes are hidden on your map and never alert you — great for the flight-training planes that circle all day.</Text>
+            <View style={st.addRow}>
+              <TextInput value={addB} onChangeText={setAddB} placeholder="Block a plane — e.g. N123SP" placeholderTextColor={colors.faint} autoCapitalize="characters" autoCorrect={false} style={st.addIn} />
+              <Pressable onPress={() => { const t = addB.trim(); if (t) { onBlockTail(t); setAddB(''); } }} style={({ pressed }) => [st.addBtn, st.addBtnGhost, pressed && { opacity: 0.85 }]} accessibilityRole="button"><Text style={[st.addBtnT, { color: colors.text }]}>Block</Text></Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 330 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
+              {block.length ? block.map((b) => (
+                <View key={b.id} style={st.subRow}>
+                  <View style={[st.subDot, { backgroundColor: colors.muted }]}><Ionicons name="close-circle" size={14} color="#FFFFFF" /></View>
+                  <Text style={st.subT} numberOfLines={1}>{b.params.label || b.params.tail || b.params.hex}</Text>
+                  <Pressable onPress={() => onRemoveSub(b.id)} hitSlop={8} style={st.subTrash} accessibilityRole="button" accessibilityLabel="Unblock"><Ionicons name="trash-outline" size={18} color={colors.alert} /></Pressable>
+                </View>
+              )) : <Text style={st.lSub}>Nothing blocked. Tap the ⊘ on any plane to block it.</Text>}
+            </ScrollView>
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
@@ -322,23 +407,23 @@ export function WatchedPathLayer({ data }: { data: WatchedPaths | null }) {
 }
 
 /** Card when a plane is tapped. */
-export function AirCard({ p, watch, boat, credit, onWatch, onUnwatch, onCenter, onClose, locked, onUpsell, alerting, onAlertToggle, onBlock }: {
-  p: Plane; watch?: Watch; boat: { lat: number; lon: number } | null; credit: string;
-  onWatch: (name: string) => void; onUnwatch: () => void; onCenter: () => void; onClose: () => void; locked?: boolean; onUpsell?: () => void;
-  alerting?: boolean; onAlertToggle?: () => void; onBlock?: () => void;
+export function AirCard({ p, boat, credit, onCenter, onClose, locked, onUpsell, saved, onSave, onUnsave, onBlock }: {
+  p: Plane; boat: { lat: number; lon: number } | null; credit: string;
+  onCenter: () => void; onClose: () => void; locked?: boolean; onUpsell?: () => void;
+  saved?: boolean; onSave?: () => void; onUnsave?: () => void; onBlock?: () => void;
 }) {
   const st = useSt();
   const status = p.spotter ? 'Circling low and slow over the water — flying like a fish-spotter plane'
     : p.circling ? `Circling${p.water ? ' over the water' : ' over land'}`
     : p.low && p.slow && p.water ? 'Low and slow over the water' : p.kind === 'heli' ? 'Helicopter' : 'Passing through';
-  const c = watch ? AIR_COLORS.watched : p.spotter ? AIR_COLORS.spotter : p.circling ? AIR_COLORS.circling : colors.live;
+  const c = saved ? AIR_COLORS.watched : p.spotter ? AIR_COLORS.spotter : p.circling ? AIR_COLORS.circling : colors.live;
   const away = boat ? `${distanceNm(boat.lat, boat.lon, p.lat, p.lon).toFixed(1)} NM ${cardinal(bearingTrue(boat.lat, boat.lon, p.lat, p.lon))} of you` : null;
   return (
     <View style={st.card}>
       <View style={st.head}>
         <View style={[st.icon, { backgroundColor: c }]}><MaterialCommunityIcons name={p.kind === 'heli' ? 'helicopter' : 'airplane'} size={22} color="#FFFFFF" /></View>
         <View style={{ flex: 1 }}>
-          <Text style={st.title} numberOfLines={1}>{planeTitle(p, watch)}</Text>
+          <Text style={st.title} numberOfLines={1}>{planeTitle(p)}</Text>
           <Text style={st.model} numberOfLines={1}>{planeModel(p) ?? 'Aircraft type not shared'}</Text>
           <Text style={st.sub} numberOfLines={1}>{[p.reg ?? 'No tail number shared', p.year ? `built ${p.year}` : null, p.callsign && p.callsign !== p.reg ? p.callsign : null].filter(Boolean).join(' · ')}</Text>
         </View>
@@ -363,42 +448,24 @@ export function AirCard({ p, watch, boat, credit, onWatch, onUnwatch, onCenter, 
           <Text style={st.lockT}>See if it's circling (a likely spotter on fish), its loops and alerts — with Pro</Text>
         </Pressable>
       ) : null}
-      <View style={st.row}>
-        <Pressable onPress={onCenter} style={({ pressed }) => [st.btn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-          <Ionicons name="locate" size={18} color={colors.text} /><Text style={st.btnT}>Center</Text>
+      <View style={st.acts3}>
+        <Pressable onPress={onCenter} style={({ pressed }) => [st.cbtn, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Center the map on this plane">
+          <Ionicons name="locate" size={18} color={colors.text} /><Text style={st.cbtnT}>Center</Text>
         </Pressable>
-        {locked ? null : watch ? (
-          <Pressable onPress={onUnwatch} style={({ pressed }) => [st.btn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-            <Ionicons name="star" size={18} color={AIR_COLORS.watched} /><Text style={st.btnT}>Watching</Text>
+        {!locked ? (
+          <Pressable onPress={saved ? onUnsave : onSave} style={({ pressed }) => [st.cbtn, saved && st.cbtnSave, pressed && { opacity: 0.8 }]} accessibilityRole="button"
+            accessibilityLabel={saved ? 'Saved — tap to remove' : 'Save this plane and get alerts'}>
+            <Ionicons name={saved ? 'star' : 'star-outline'} size={18} color={saved ? '#FFFFFF' : AIR_COLORS.watched} />
+            <Text style={[st.cbtnT, saved ? { color: '#FFFFFF' } : null]}>{saved ? 'Saved' : 'Save'}</Text>
           </Pressable>
-        ) : (
-          <Pressable style={({ pressed }) => [st.btn, st.btnOn, pressed && { opacity: 0.8 }]} accessibilityRole="button"
-            onPress={() => {
-              const base = p.reg || p.callsign || p.hex.toUpperCase();
-              if (Alert.prompt) Alert.prompt('Watch this plane', 'Give it a name you\'ll recognize. It will be highlighted on the map, with its flight path drawn in purple (up to the last 6 hours).', [
-                { text: 'Cancel', style: 'cancel' }, { text: 'Watch', onPress: (t?: string) => onWatch((t || '').trim() || base) }], 'plain-text', base);
-              else onWatch(base);
-            }}>
-            <Ionicons name="star-outline" size={18} color={colors.accentInk} /><Text style={[st.btnT, { color: colors.accentInk }]}>Watch</Text>
+        ) : null}
+        {!locked ? (
+          <Pressable onPress={onBlock} style={({ pressed }) => [st.cbtn, st.cbtnBlock, pressed && { opacity: 0.7 }]} accessibilityRole="button" accessibilityLabel="Block this plane">
+            <Ionicons name="close-circle-outline" size={18} color={colors.alert} /><Text style={[st.cbtnT, { color: colors.alert }]}>Block</Text>
           </Pressable>
-        )}
+        ) : null}
       </View>
-      {!locked && onAlertToggle ? (
-        <Pressable onPress={onAlertToggle} style={({ pressed }) => [st.alertRow, alerting && st.alertRowOn, pressed && { opacity: 0.8 }]} accessibilityRole="button"
-          accessibilityLabel={alerting ? 'Stop alerts for this plane' : 'Alert me when this plane is airborne off the coast'}>
-          <Ionicons name={alerting ? 'notifications' : 'notifications-outline'} size={18} color={alerting ? AIR_COLORS.watched : colors.live} />
-          <Text style={[st.alertT, alerting && { color: AIR_COLORS.watched }]} numberOfLines={2}>
-            {alerting ? "You'll get a push when this plane flies off the coast" : 'Alert me when this plane flies off the coast'}
-          </Text>
-          {alerting ? <Ionicons name="checkmark-circle" size={18} color={AIR_COLORS.watched} /> : null}
-        </Pressable>
-      ) : null}
-      {!locked && onBlock ? (
-        <Pressable onPress={onBlock} style={({ pressed }) => [st.blockRow, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Block this plane: hide it and silence its alerts">
-          <Ionicons name="eye-off-outline" size={15} color={colors.muted} />
-          <Text style={st.blockT}>Block — hide it on my map, no alerts (good for training planes)</Text>
-        </Pressable>
-      ) : null}
+      {!locked ? <Text style={st.saveNote}>Saved planes alert you with a push when they're airborne off the coast.</Text> : null}
       <Text style={st.credit}>{credit}. Planes show only when their ADS-B is on and a receiver hears them.</Text>
     </View>
   );
@@ -454,6 +521,12 @@ const useSt = makeStyles((colors) => ({
   alertT: { flex: 1, color: colors.text, fontSize: 14.5, fontWeight: '700' },
   blockRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 6, paddingHorizontal: 4 },
   blockT: { flex: 1, color: colors.muted, fontSize: 13, fontWeight: '600' },
+  acts3: { flexDirection: 'row', gap: 9 },
+  cbtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 50, borderRadius: 13, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.panelSolid },
+  cbtnSave: { backgroundColor: AIR_COLORS.watched, borderColor: AIR_COLORS.watched },
+  cbtnBlock: { borderColor: colors.alert },
+  cbtnT: { color: colors.text, fontSize: 15.5, fontWeight: '800' },
+  saveNote: { color: colors.muted, fontSize: 12.5, textAlign: 'center' },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: { backgroundColor: colors.panelSolid, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingBottom: 30, gap: 6 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -468,4 +541,33 @@ const useSt = makeStyles((colors) => ({
   lTag: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
   lTagT: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   lSub: { color: colors.muted, fontSize: 12.5 },
+  lBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rowActs: { flexDirection: 'row', gap: 7 },
+  rAct: { width: 40, height: 40, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.panelSolid, alignItems: 'center', justifyContent: 'center' },
+  rActSave: { backgroundColor: '#FBEBFD', borderColor: AIR_COLORS.watched },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 9, height: 46, borderRadius: 13, backgroundColor: colors.inset, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: 13, marginTop: 2 },
+  searchIn: { flex: 1, color: colors.text, fontSize: 15.5, fontWeight: '600', padding: 0 },
+  tabs: { flexDirection: 'row', backgroundColor: colors.inset, borderRadius: 12, padding: 4, gap: 4, marginTop: 2 },
+  tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 9 },
+  tabOn: { backgroundColor: colors.panelSolid, shadowColor: colors.shadow, shadowOpacity: 0.12, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  tabT: { color: colors.muted, fontSize: 13.5, fontWeight: '800' },
+  tabTOn: { color: colors.text },
+  tabN: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.border },
+  tabNOn: { backgroundColor: colors.accent },
+  tabNT: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
+  addRow: { flexDirection: 'row', gap: 9, marginTop: 8 },
+  addIn: { flex: 1, height: 46, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.inset, color: colors.text, paddingHorizontal: 13, fontSize: 15.5, fontWeight: '600' },
+  addBtn: { height: 46, paddingHorizontal: 20, borderRadius: 12, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  addBtnGhost: { backgroundColor: colors.inset, borderWidth: 1.5, borderColor: colors.border },
+  addBtnT: { color: colors.accentInk, fontSize: 15.5, fontWeight: '800' },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  subDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  subT: { flex: 1, color: colors.text, fontSize: 15.5, fontWeight: '700' },
+  subTrash: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  quick: { paddingVertical: 10, gap: 8 },
+  quickRow: { flexDirection: 'row', gap: 9 },
+  quickBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 46, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border },
+  quickSave: { backgroundColor: AIR_COLORS.watched, borderColor: AIR_COLORS.watched },
+  quickBlock: { borderColor: colors.alert },
+  quickBtnT: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '800' },
 }));
