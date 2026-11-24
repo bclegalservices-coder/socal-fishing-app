@@ -7,19 +7,12 @@ on:
     - cron: "20 14 * * *"   # 7:20 AM Pacific (PDT) — after NOAA's overnight products post
     - cron: "20 2 * * *"    # 7:20 PM Pacific — catches late-posting chlorophyll
     - cron: "50 4,10,16,22 * * *"  # wind: ~5 h after each GFS run
-    - cron: "30 15 * * 1"          # rules & hazards (MPAs, wrecks, lanes) + fish size/bag limits checked against CDFW: Mondays
-    - cron: "20 8,20 * * *"        # Nov 2: water temp + chlorophyll only, 2 more times a day (grab new maps sooner)
-    - cron: "40 0,1,17-23 * * *"   # Nov 6: today's satellite passes, every hour in the daytime (~9 AM–6 PM Pacific)
-    - cron: "40 4,7,10,13 * * *"   # Nov 6: today's satellite passes at night (water temp only — night passes)
+    - cron: "30 15 * * 1"          # rules & hazards (MPAs, wrecks, lanes): Mondays
   workflow_dispatch:
     inputs:
       job:
-        description: "sst, chl, surface (water temp + chlorophyll), passes (today's satellite passes: newest water temp + chlorophyll), bathy, wind, rules, regs (fish size and bag limits: check CDFW for changes, read changed pages 3 ways), regs-undo (take back automatic fish-rule changes), harbors, navmask / navmask-rebuild (auto-route water map), bottomhd (HD bottom, pilot area), bottomhd-socal (HD bottom for ALL of SoCal — keeps going by itself until done), bottomhd-overview (HD bottom shows when zoomed out — fast), bottomhd-preview (picture of old vs new HD bottom, changes nothing), bottomhd-restore (go back to the HD bottom from before the smooth-line builds; -v3 / -v4 / -v5 for those), bottom2 (Nov 12 NEW smooth bottom + sharp vector contour lines for all of SoCal — keeps going by itself until done), crm (sharper seafloor + contour detail), all, verify or discover"
+        description: "sst, chl, bathy, wind, rules, harbors, navmask / navmask-rebuild (auto-route water map), bottomhd (HD bottom), crm (sharper seafloor + contour detail), all, verify or discover"
         default: "all"
-
-permissions:
-  contents: read
-  actions: write          # lets a long HD bottom build start its own next run
 
 jobs:
   run:
@@ -31,12 +24,6 @@ jobs:
     env:
       STORAGE: r2
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # Nov 3: fish rules self-checking reads (optional)
-      REGS_AUTO: ${{ vars.REGS_AUTO }}                     # "on" = apply checked fish-rule changes; anything else = preview
-      EARTHDATA_USERNAME: ${{ secrets.EARTHDATA_USERNAME }}   # Nov 6: free NASA login for today's satellite passes
-      EARTHDATA_PASSWORD: ${{ secrets.EARTHDATA_PASSWORD }}
-      EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}         # optional instead of username/password
-      PASSES: ${{ vars.PASSES }}                             # "on" = show today's passes in the app; anything else = preview
       R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -57,7 +44,11 @@ jobs:
           cache: pip
           cache-dependency-path: api/requirements.txt
       - run: pip install -r requirements.txt -r requirements-pipeline.txt
-      - run: python -m tests.run
+      # Pre-flight tests are a warning only: a broken/missing test file must NOT stop the live
+      # data refresh. The Checks workflow runs the full suite on every push (the real code gate).
+      - name: Pre-flight tests (warn only)
+        continue-on-error: true
+        run: python -m tests.run
         env:
           STORAGE: local
       - name: Ocean job
@@ -65,21 +56,5 @@ jobs:
           if [ -n "${{ github.event.inputs.job }}" ]; then JOB="${{ github.event.inputs.job }}";
           elif [ "${{ github.event.schedule }}" = "50 4,10,16,22 * * *" ]; then JOB=wind;
           elif [ "${{ github.event.schedule }}" = "30 15 * * 1" ]; then JOB=rules;
-          elif [ "${{ github.event.schedule }}" = "20 8,20 * * *" ]; then JOB=surface;
-          elif [ "${{ github.event.schedule }}" = "40 0,1,17-23 * * *" ] || [ "${{ github.event.schedule }}" = "40 4,7,10,13 * * *" ]; then JOB=passes;
           else JOB=all; fi
           python -m ocean.jobs $JOB
-      - name: Save the HD bottom preview picture (bottomhd-preview only)
-        if: ${{ always() && github.event.inputs.job == 'bottomhd-preview' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: bottomhd-preview
-          path: api/bottomhd-preview.png
-          if-no-files-found: warn
-      - name: Keep a long HD bottom build going (starts the next run by itself)
-        if: ${{ success() && hashFiles('api/bottomhd-continue.txt') != '' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "HD bottom isn't finished yet — starting the next run."
-          gh workflow run ocean-data.yml --ref "${{ github.ref_name }}" -f job="${{ github.event.inputs.job }}"

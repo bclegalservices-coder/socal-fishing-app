@@ -21,7 +21,7 @@ channel 16 or call the Coast Guard.
 
 **Channel Nav Pro subscription (auto-renewing).** The spotter-plane features (circling/likely-spotter highlights,
 their flight loops, circling alerts and spotter history) are **Channel Nav Pro**, a paid subscription. New members get
-a **30-day free trial** with no card. After the trial, Pro is **$4.99 per month** and **automatically renews each month**
+a **10-day free trial** with no card. After the trial, Pro is **$4.99 per month** and **automatically renews each month**
 until you cancel. We will charge your payment method $4.99 at the start of each monthly period. Payment is processed
 securely by Stripe; we never store your full card details.
 

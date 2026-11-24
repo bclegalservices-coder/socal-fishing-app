@@ -166,6 +166,17 @@ export function lockData(d: AirData): AirData {
   return { ...d, circling: 0, spotters: 0, trails: {}, planes: d.planes.map((p) => ({ ...p, circling: false, spotter: false, circles: 0 })) };
 }
 
+/** Nov 23: drop the planes this person has blocked (by hex or tail number) from their map and lists. */
+export function blockAir(d: AirData | null, blocked: Set<string>): AirData | null {
+  if (!d || blocked.size === 0) return d;
+  const keep = (p: Plane) => !(blocked.has(p.hex) || (!!p.reg && blocked.has(p.reg.toUpperCase())));
+  const planes = d.planes.filter(keep);
+  const live = new Set(planes.map((p) => p.hex));
+  const trails: Record<string, [number, number][]> = {};
+  for (const [hx, c] of Object.entries(d.trails)) if (live.has(hx)) trails[hx] = c;
+  return { ...d, planes, trails, count: planes.length, circling: planes.filter((p) => p.circling).length, spotters: planes.filter((p) => p.spotter).length };
+}
+
 /** Banner under the top bar: "2 planes circling now" — tap to jump to them one by one. */
 /** Nov 1: tap → a list of every plane nearby (what it is, how high, how far), tap one to fly the map to it. */
 export function AirChip({ data, onList, locked, gated, onUpsell }: { data: AirData | null; onList: () => void; locked?: boolean; gated?: boolean; onUpsell?: () => void }) {
@@ -202,9 +213,9 @@ export function AirChip({ data, onList, locked, gated, onUpsell }: { data: AirDa
 }
 
 /** Nov 1: every plane the app knows about right now — spotters & circling first, then watched, then nearest. */
-export function AirListSheet({ data, visible, boat, watched, onPick, onClose }: {
+export function AirListSheet({ data, visible, boat, watched, onPick, onClose, onManage }: {
   data: AirData | null; visible: boolean; boat: { lat: number; lon: number } | null; watched: (p: Plane) => Watch | undefined;
-  onPick: (p: Plane) => void; onClose: () => void;
+  onPick: (p: Plane) => void; onClose: () => void; onManage?: () => void;
 }) {
   const st = useSt();
   const rows = useMemo(() => (data?.planes ?? []).map((p) => {
@@ -221,6 +232,11 @@ export function AirListSheet({ data, visible, boat, watched, onPick, onClose }: 
         <View style={st.sheetHead}>
           <MaterialCommunityIcons name="airplane" size={20} color={colors.live} />
           <Text style={st.sheetT}>Planes nearby · {rows.length}</Text>
+          {onManage ? (
+            <Pressable onPress={onManage} hitSlop={8} style={st.manageBtn} accessibilityRole="button" accessibilityLabel="My saved and blocked planes">
+              <Ionicons name="star" size={14} color={AIR_COLORS.watched} /><Text style={st.manageT}>My planes</Text>
+            </Pressable>
+          ) : null}
           <Pressable onPress={onClose} hitSlop={10} style={st.sheetX} accessibilityRole="button" accessibilityLabel="Close"><Ionicons name="close" size={20} color={colors.text} /></Pressable>
         </View>
         <Text style={st.sheetS}>Over the water, from live ADS-B. Tap one to show it on the map.</Text>
@@ -306,9 +322,10 @@ export function WatchedPathLayer({ data }: { data: WatchedPaths | null }) {
 }
 
 /** Card when a plane is tapped. */
-export function AirCard({ p, watch, boat, credit, onWatch, onUnwatch, onCenter, onClose, locked, onUpsell }: {
+export function AirCard({ p, watch, boat, credit, onWatch, onUnwatch, onCenter, onClose, locked, onUpsell, alerting, onAlertToggle, onBlock }: {
   p: Plane; watch?: Watch; boat: { lat: number; lon: number } | null; credit: string;
   onWatch: (name: string) => void; onUnwatch: () => void; onCenter: () => void; onClose: () => void; locked?: boolean; onUpsell?: () => void;
+  alerting?: boolean; onAlertToggle?: () => void; onBlock?: () => void;
 }) {
   const st = useSt();
   const status = p.spotter ? 'Circling low and slow over the water — flying like a fish-spotter plane'
@@ -366,6 +383,22 @@ export function AirCard({ p, watch, boat, credit, onWatch, onUnwatch, onCenter, 
           </Pressable>
         )}
       </View>
+      {!locked && onAlertToggle ? (
+        <Pressable onPress={onAlertToggle} style={({ pressed }) => [st.alertRow, alerting && st.alertRowOn, pressed && { opacity: 0.8 }]} accessibilityRole="button"
+          accessibilityLabel={alerting ? 'Stop alerts for this plane' : 'Alert me when this plane is airborne off the coast'}>
+          <Ionicons name={alerting ? 'notifications' : 'notifications-outline'} size={18} color={alerting ? AIR_COLORS.watched : colors.live} />
+          <Text style={[st.alertT, alerting && { color: AIR_COLORS.watched }]} numberOfLines={2}>
+            {alerting ? "You'll get a push when this plane flies off the coast" : 'Alert me when this plane flies off the coast'}
+          </Text>
+          {alerting ? <Ionicons name="checkmark-circle" size={18} color={AIR_COLORS.watched} /> : null}
+        </Pressable>
+      ) : null}
+      {!locked && onBlock ? (
+        <Pressable onPress={onBlock} style={({ pressed }) => [st.blockRow, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Block this plane: hide it and silence its alerts">
+          <Ionicons name="eye-off-outline" size={15} color={colors.muted} />
+          <Text style={st.blockT}>Block — hide it on my map, no alerts (good for training planes)</Text>
+        </Pressable>
+      ) : null}
       <Text style={st.credit}>{credit}. Planes show only when their ADS-B is on and a receiver hears them.</Text>
     </View>
   );
@@ -416,11 +449,18 @@ const useSt = makeStyles((colors) => ({
   credit: { color: colors.faint, fontSize: 11.5 },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12, borderWidth: 1.5, borderColor: '#FF5A00' },
   lockT: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
+  alertRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.panelSolid },
+  alertRowOn: { borderColor: AIR_COLORS.watched, backgroundColor: colors.inset },
+  alertT: { flex: 1, color: colors.text, fontSize: 14.5, fontWeight: '700' },
+  blockRow: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 6, paddingHorizontal: 4 },
+  blockT: { flex: 1, color: colors.muted, fontSize: 13, fontWeight: '600' },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: { backgroundColor: colors.panelSolid, borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingBottom: 30, gap: 6 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sheetT: { flex: 1, color: colors.text, fontSize: 18, fontWeight: '900' },
   sheetX: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.inset, alignItems: 'center', justifyContent: 'center' },
+  manageBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.panelSolid },
+  manageT: { color: colors.text, fontSize: 13, fontWeight: '800' },
   sheetS: { color: colors.muted, fontSize: 13 },
   lRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   lIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

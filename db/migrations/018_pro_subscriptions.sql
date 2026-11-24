@@ -1,8 +1,9 @@
--- 018 (Nov 22): Channel Nav Pro — the $4.99/month spotter-plane subscription, with a 30-day free trial (no card).
+-- 018 (Nov 22): Channel Nav Pro — the $4.99/month spotter-plane subscription, with a free trial (no card).
+-- Trial length lives in api/features/pro.py (TRIAL_DAYS); this migration does not hardcode it, so changing it needs no re-run.
 -- Run once: Supabase -> SQL Editor -> New query -> paste all of this -> Run.
 --
 -- How it works:
---   • A new member gets 30 days of Pro free, no card (status 'trialing', trial_ends_at = sign-up + 30 days).
+--   • A new member gets a free trial, no card (status 'trialing', trial_ends_at = sign-up + TRIAL_DAYS from pro.py).
 --   • At day 30 the server flips them to 'expired' and the spotter feature locks until they subscribe.
 --   • Subscribing (Stripe, $4.99/month) sets status 'active'; it renews until they cancel.
 --   • You can grant a friend free Pro forever from the admin page (comp = true).

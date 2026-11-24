@@ -1,7 +1,15 @@
 // WindAlert-style wind: the water colored by forecast wind speed, plus short white streaks that drift with the wind.
 // Pure MapLibre (a raster layer + a GeoJSON line layer updated ~12 times a second), so no extra phone add-ons.
 // The streaks pause when the app is in the background or the wind layer is off, to save battery.
-import { useEffect, useMemo, useRef, useState } from 'react';
+//
+// Nov 23 fix (smooth panning + full edges):
+//   • The streaks used to be reborn from scratch on EVERY tiny map move — many times a second while a finger drags —
+//     which is what made panning stutter. Now the streak field only re-centers after the map SETTLES (SETTLE_MS),
+//     so dragging stays smooth and the rebuild happens once, after you stop.
+//   • The streaks used to be born and killed exactly at the screen edge, so the sides looked empty. Now they live
+//     across an area padded PAD beyond the screen, so the visible edges stay full and there are already streaks
+//     waiting in the margin when you pan.
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { GeoJSONSource, Layer, RasterSource } from '@maplibre/maplibre-react-native';
 import { okTile } from '../config';
@@ -11,9 +19,11 @@ type UV = { lats: number[]; lons: number[]; u: (number | null)[][]; v: (number |
 type View4 = { minLon: number; minLat: number; maxLon: number; maxLat: number; zoom: number } | null;
 type Hour = { fh: number; valid: string; url: string; tiles?: string | null; uv?: string; model?: string };
 
-const PARTICLES = 950;
+const PARTICLES = 1300;   // Nov 23: a few more than before, because they now spread across a padded area (see PAD)
 const TRAIL = 10;         // points per streak
 const FRAME_MS = 70;
+const PAD = 0.3;          // Nov 23: grow the streak area this fraction beyond the screen on every side (fills the edges)
+const SETTLE_MS = 350;    // Nov 23: re-center the streaks only once the map has been still this long (smooth panning)
 const EMPTY = { type: 'FeatureCollection' as const, features: [] as any[] };
 
 /** Bilinear wind (m/s) at a point; null outside the grid. */
@@ -50,14 +60,26 @@ export function WindLayer({ hour, on, opacity, view }: { hour?: Hour; on: boolea
     return () => { alive = false; };
   }, [on, hour?.uv]);
 
-  const box = useMemo(() => view && { ...view }, [view?.minLon, view?.minLat, view?.maxLon, view?.maxLat, view?.zoom]);
+  // Nov 23: the box the streaks fill only follows the map once it has SETTLED. Every map move restarts this timer, so
+  // while a finger is dragging the box (and therefore the whole streak system below) does NOT change — no stutter.
+  const [box, setBox] = useState<View4>(null);
+  const latest = useRef<View4>(view);
+  useEffect(() => {
+    latest.current = view;
+    if (!view) { setBox(null); return; }
+    const id = setTimeout(() => setBox(latest.current), SETTLE_MS);
+    return () => clearTimeout(id);
+  }, [view?.minLon, view?.minLat, view?.maxLon, view?.maxLat, view?.zoom]);
 
   // Move the streaks.
   useEffect(() => {
     if (!on || !grid || !box || !active) { setFc(EMPTY); return; }
+    // Nov 23: spawn and keep the streaks across an area padded beyond the screen, so the visible edges are never empty.
+    const dLon = (box.maxLon - box.minLon) * PAD, dLat = (box.maxLat - box.minLat) * PAD;
+    const W = box.minLon - dLon, E = box.maxLon + dLon, S = box.minLat - dLat, N = box.maxLat + dLat;
     const spawn = () => {
-      const lon = box.minLon + Math.random() * (box.maxLon - box.minLon);
-      const lat = box.minLat + Math.random() * (box.maxLat - box.minLat);
+      const lon = W + Math.random() * (E - W);
+      const lat = S + Math.random() * (N - S);
       return { trail: [[lon, lat]] as [number, number][], age: 0, life: 25 + Math.floor(Math.random() * 40) };
     };
     parts.current = Array.from({ length: PARTICLES }, spawn);
@@ -71,7 +93,7 @@ export function WindLayer({ hour, on, opacity, view }: { hour?: Hour; on: boolea
         const [lon, lat] = p.trail[p.trail.length - 1];
         const w = sampleUV(grid, lon, lat);
         p.age++;
-        if (!w || p.age > p.life || lon < box.minLon || lon > box.maxLon || lat < box.minLat || lat > box.maxLat) {
+        if (!w || p.age > p.life || lon < W || lon > E || lat < S || lat > N) {
           p = parts.current[k] = spawn();
           continue;
         }

@@ -105,7 +105,7 @@ function chartUrl(p, blue = ({ '1': 1, '2': 2 })[p.get('wb')] || 0) {
 // The chart is asked for as an 8-bit (palette) PNG, so the repaint only touches the color list (a few hundred bytes) —
 // no pixels are decoded, which keeps the helper well inside Cloudflare's free CPU limit. Anything unexpected → the
 // picture is sent unchanged.
-const VERSION = '2026-11-22a';
+const VERSION = '2026-11-23a';
 const WATER_TARGET = [170, 218, 255];            // #AADAFF — every normal water blue becomes exactly this
 const WATER_SHADE_FROM = 190;                     // NOAA blues darker than this (the very shallow strip) stay a bit darker
 function isWater(r, g, b) { return b - r >= 18 && b >= g - 6 && r >= 70 && b >= 160; }
@@ -182,12 +182,13 @@ async function tile(url, fallback, recolor = false, info = null) {
 // (Settings → Variables and Secrets), never inside the app.
 // MONTHLY LIMIT: Esri gives 2,000,000 squares free a month, then $0.15 per 1,000. This helper counts every square
 // it fetches from Esri (in the TILES bucket, file meta/esri-count-YYYY-MM.json) and stops at SAT_MONTHLY_LIMIT
-// (default 1,800,000 — kept under 2 million on purpose). Past the limit it answers "no picture", so the app keeps
+// (default 280,000 — kept safely under a 300,000 free allowance). Past the limit it answers "no picture", so the app keeps
 // showing the USGS photos until the 1st of next month. Result: the Esri bill stays $0.
+// Override anytime without a deploy: set a Cloudflare Variable SAT_MONTHLY_LIMIT (e.g. 280000) on the worker.
 // To allow more later (when sponsors pay): add a Variable SAT_MONTHLY_LIMIT, e.g. 5000000 (= about $450 a month max).
 const ESRI_SAT = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile';
 const SHARP_FROM = 17;                  // zoom where USGS runs out and Esri takes over
-const DEFAULT_LIMIT = 1800000;
+const DEFAULT_LIMIT = 280000;   // kept safely under a 300,000 free allowance (was 1,800,000)
 let esriBlank = null;                   // Esri's "Map data not yet available" picture (out at sea, zoomed far in) — skipped
 const used = { month: '', total: 0, pending: 0, readAt: 0, flushAt: 0 };
 

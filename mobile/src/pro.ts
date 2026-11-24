@@ -3,7 +3,7 @@
 // "planes circling" banner and spotter-plane push alerts. Plain air traffic stays free.
 //
 // The switch is Admin → Settings → spotter_premium. While it's OFF (now), everyone gets spotter planes free and the
-// trial never starts. When it's ON, the server (/pro/me) gives each member a 30-day free trial (no card); after that
+// trial never starts. When it's ON, the server (/pro/me) gives each member a 10-day free trial (no card); after that
 // the feature locks until they subscribe. Subscribing / cancelling happens on Stripe's web pages (opened in the
 // browser), which is why no card UI lives in the app.
 import { useEffect, useState } from 'react';
@@ -33,7 +33,7 @@ async function token(): Promise<string | null> {
   try { return (await supabase.auth.getSession()).data.session?.access_token ?? null; } catch { return null; }
 }
 
-/** Ask the server: on a free trial? subscribed? locked? (Starts the 30-day trial the first time.) */
+/** Ask the server: on a free trial? subscribed? locked? (Starts the 10-day trial the first time.) */
 export async function fetchPro(force = false): Promise<ProState> {
   const gated = !!currentConfig().spotter_premium;
   if (!gated) { cache = { at: Date.now(), state: { ...FREE } }; return cache.state; }

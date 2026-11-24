@@ -1,11 +1,12 @@
 import { Text } from 'react-native';
 import { colors } from '../theme';
-import { bearingTrue, distanceNm, formatLatLon, formatNm } from '../geo';
+import { bearingTrue, cardinal, distanceNm, formatLatLon, formatNm } from '../geo';
 import type { Pt } from '../nav';
 import { Btn, Note, Row, Sheet, Stat, Title } from './ui';
 import { ConditionsView } from './ConditionsView';
 import { PresentedBy } from '../ads/Sponsor';
 import { useWaterTemp } from '../waterTemp';
+import { useWindAt } from '../windAt';
 import { spotSub } from '../spotText';
 
 type Props = {
@@ -17,6 +18,8 @@ export function SpotCard({ spot, boat, kind, onGo, onAddToRoute, onSave, onDelet
   const d = boat ? distanceNm(boat.lat, boat.lon, spot.lat, spot.lon) : null;
   const b = boat ? bearingTrue(boat.lat, boat.lon, spot.lat, spot.lon) : null;
   const water = useWaterTemp(spot.lat, spot.lon);
+  const wind = useWindAt(spot.lat, spot.lon);
+  const windTxt = wind ? (wind.kt != null ? `${Math.round(wind.kt)} kt${wind.dir != null ? ` ${cardinal(wind.dir)}` : ''}` : 'No data') : '…';
   return (
     <Sheet maxHeight={620} onClose={onClose}>
       {kind === 'pin' ? <Text style={{ color: colors.live, fontWeight: '600' }}>Dropped pin</Text> : <Title>{spot.name}</Title>}
@@ -31,6 +34,7 @@ export function SpotCard({ spot, boat, kind, onGo, onAddToRoute, onSave, onDelet
         <Stat k="Distance" v={d != null ? `${formatNm(d)} NM` : 'No GPS'} />
         <Stat k="Bearing" v={b != null ? `${Math.round(b)}°T` : '—'} />
         <Stat k="Water temp" v={water ? (water.f != null ? `${water.f.toFixed(1)}°F` : 'No data') : '…'} color={colors.live} />
+        <Stat k="Wind" v={windTxt} />
       </Row>
       <Row>
         <Btn label="Go to" icon="navigate" kind="primary" onPress={onGo} />

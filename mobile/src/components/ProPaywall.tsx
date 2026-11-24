@@ -1,5 +1,5 @@
 // Channel Nav Pro paywall (Nov 22). Shown when someone taps a locked spotter feature, or from the Me tab.
-// Explains the feature, the 30-day free trial and the $4.99/month price, with the legal auto-renew disclosure and
+// Explains the feature, the 10-day free trial and the $4.99/month price, with the legal auto-renew disclosure and
 // one-tap links to subscribe / manage (Stripe) and to the Terms & Privacy.
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
@@ -81,7 +81,7 @@ export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: ()
             {/* Legal auto-renew disclosure (required) */}
             {!comp ? (
               <Text style={st.legal}>
-                Your 30-day trial is free. After it ends, Channel Nav Pro is $4.99/month and renews automatically each
+                Your 10-day trial is free. After it ends, Channel Nav Pro is $4.99/month and renews automatically each
                 month until you cancel. Cancel anytime in one tap — your access continues until the end of the paid
                 month. Payments are handled securely by Stripe; we never see your card. By subscribing you agree to the{' '}
                 {TERMS_URL ? <Text style={st.link} onPress={() => Linking.openURL(TERMS_URL)}>Terms</Text> : 'Terms'} and{' '}

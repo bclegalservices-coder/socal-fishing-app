@@ -1,6 +1,6 @@
 """Channel Nav Pro — the $4.99/month spotter-plane subscription (Nov 22).
 
-30-day free trial, no card: a new member gets Pro free for 30 days; at day 30 the spotter feature locks until they
+10-day free trial, no card: a new member gets Pro free for 10 days; at day 10 the spotter feature locks until they
 subscribe. Subscribing goes through Stripe Checkout (a web page, opened in the browser), renews monthly until they
 cancel, and they cancel in one click on Stripe's own "manage subscription" page. You can comp friends from the admin.
 
@@ -22,7 +22,7 @@ from .billing import user_from_token, verify_signature  # reuse the ad-billing h
 
 STRIPE_API = "https://api.stripe.com/v1"
 PRICE_CENTS = 499
-TRIAL_DAYS = 30
+TRIAL_DAYS = 10
 CHART_HELPER = "https://channelnav-chart.bclegalservices.workers.dev"
 # Stripe subscription status -> our status
 STATUS_MAP = {"active": "active", "trialing": "active", "past_due": "past_due", "unpaid": "past_due",
@@ -90,7 +90,7 @@ async def _get_row(conn, uid: str) -> dict | None:
 
 
 async def me(pool, token: str) -> dict:
-    """The app calls this on launch. Starts the 30-day trial for a brand-new member, ends it when it's up."""
+    """The app calls this on launch. Starts the 10-day trial for a brand-new member, ends it when it's up."""
     user = await user_from_token(token)
     if not user:
         raise PermissionError("Please sign in again.")

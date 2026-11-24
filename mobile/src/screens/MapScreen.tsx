@@ -26,7 +26,9 @@ import { analyze, at as tripAt, autoName, placesFromHarbors, speedLines, type Tr
 import { exportTrackGPX } from '../io/transfer';
 import { MeasureCard } from '../components/MeasureCard';
 import { RegsSheet, refreshRegsWeekly } from '../components/RegsSheet';
-import { AirCard, AirChip, AirListSheet, AirMapLayer, WatchedPathLayer, useAirTraffic, useWatchList, useWatchedPaths, type Plane } from '../components/AirTraffic';
+import { AirCard, AirChip, AirListSheet, AirMapLayer, WatchedPathLayer, blockAir, useAirTraffic, useWatchList, useWatchedPaths, type Plane } from '../components/AirTraffic';
+import { MyPlanes } from '../components/MyPlanes';
+import { usePlaneLists } from '../planes';
 import { SpotterHistoryBar, SpotterHistoryLayer, SpotterSessionCard, useSpotterHistory } from '../components/SpotterHistory';
 import type { SpotSession } from '../spotterHistory';
 import { usePro } from '../pro';
@@ -817,7 +819,10 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   const proUpsell = () => setPaywall(true);
   const airWatch = useWatchList();
   const watchedPlane = useCallback((p: Plane) => airWatch.find(p), [airWatch.list]);
+  const planeLists = usePlaneLists();
+  const airVisible = useMemo(() => blockAir(air, planeLists.blocked), [air, planeLists.blocked]);
   const [airListOpen, setAirListOpen] = useState(false);
+  const [myPlanes, setMyPlanes] = useState(false);
   const whales = useWhales(!!layers.on.whales, view, whaleBump);
   // Nov 1: watched planes' recorded flight paths (server keeps up to 6 h for them)
   const watchedPaths = useWatchedPaths(!!layers.on.air && !pro.locked, airWatch.list.map((w) => w.hex));
@@ -1066,6 +1071,15 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
       watch={pro.locked ? undefined : watchedPlane(airPlane)} boat={here()} credit={air?.credit ?? 'Aircraft data: ADS-B network'}
       onWatch={(name) => { airWatch.add(airPlane, name); track('air_watch_added'); }} onUnwatch={() => airWatch.remove(airPlane)}
       onCenter={() => camera.current?.setStop({ center: [airPlane.lon, airPlane.lat], duration: 500 }).catch(() => {})}
+      alerting={!!planeLists.watchedOf(airPlane)}
+      onAlertToggle={async () => {
+        const w = planeLists.watchedOf(airPlane);
+        if (w) { await planeLists.remove(w.id); }
+        else { await planeLists.addWatch({ hex: airPlane.hex, tail: airPlane.reg ?? undefined, label: watchedPlane(airPlane)?.name || airPlane.reg || airPlane.callsign || airPlane.hex.toUpperCase() }); track('air_alert_added'); }
+      }}
+      onBlock={() => Alert.alert('Block this plane?', "It'll be hidden on your map and you won't get alerts about it. Unblock it anytime in “My planes”.", [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Block', style: 'destructive', onPress: async () => { await planeLists.addBlock({ hex: airPlane.hex, tail: airPlane.reg ?? undefined, label: airPlane.reg || airPlane.hex.toUpperCase() }); setAirSel(null); track('air_blocked'); } }])}
       onClose={() => setAirSel(null)} />;
   } else if (sel) {
     bottom = <SpotCard spot={sel.pt} boat={here()} kind={sel.kind}
@@ -1139,8 +1153,9 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   return (
     <View style={st.root}>
       {awake === 'always' || (awake === 'active' && (nav || active || hoop)) ? <StayAwake /> : null}
-      {layers.on.air && !pro.locked ? <AirListSheet data={air} visible={airListOpen} boat={here()} watched={watchedPlane}
-        onPick={(p) => { setAirListOpen(false); jumpToPlane(p); track('air_list_pick', { spotter: p.spotter }); }} onClose={() => setAirListOpen(false)} /> : null}
+      {layers.on.air && !pro.locked ? <AirListSheet data={airVisible} visible={airListOpen} boat={here()} watched={watchedPlane}
+        onPick={(p) => { setAirListOpen(false); jumpToPlane(p); track('air_list_pick', { spotter: p.spotter }); }} onClose={() => setAirListOpen(false)}
+        onManage={() => { setAirListOpen(false); setMyPlanes(true); }} /> : null}
       {hoop ? <HoopOrderSheet set={hoop} now={hoopNow} visible={hoopOrderOpen} onMove={(no, dir) => setHoop(H.moveInLine(hoop, no, dir))} onClose={() => setHoopOrderOpen(false)} /> : null}
       <MapView style={StyleSheet.absoluteFill} mapStyle={mapStyle as any} attribution logo={false} compass={false}
         onPress={onMapPress} onLongPress={onLongPress}
@@ -1287,7 +1302,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
         {spotHistOn ? <SpotterHistoryLayer data={spotHist} hours={spotHours} labels={(view?.zoom ?? 0) >= 9}
           onPick={(x) => { featurePressAt.current = Date.now(); setSpotSel(x); setAirSel(null); setSel(null); setBuoy(null); track('spot_hist_tap', { active: x.active }); }} /> : null}
         {layers.on.air && !pro.locked ? <WatchedPathLayer data={watchedPaths} /> : null}
-        {layers.on.air ? <AirMapLayer data={air} view={view} mapHeading={view?.heading ?? 0} watched={watchedPlane} locked={pro.locked}
+        {layers.on.air ? <AirMapLayer data={airVisible} view={view} mapHeading={view?.heading ?? 0} watched={watchedPlane} locked={pro.locked}
           onPick={(p) => { featurePressAt.current = Date.now(); setAirSel(p.hex); setSel(null); setBuoy(null); track('air_plane_tap', { circling: p.circling, spotter: p.spotter }); }} /> : null}
         {replay && replayAt ? (
           <Marker key="replay-boat" lngLat={[replayAt.lon, replayAt.lat]} anchor="center">
@@ -1357,7 +1372,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
         {hoop && !nav && !replay ? <HoopBanner set={hoop} boat={here()} heading={heading ?? motion.cogT ?? null} now={hoopNow} sogKt={motion.sogKt} /> : null}
         {!nav && !replay && !hoop && layers.on.sci ? <SciChip data={sci} now={sciNow} onPress={() => { showSci(); track('sci_chip_tap'); }} /> : null}
         {layers.on.spotHist && !nav && !replay && !hoop ? <SpotterHistoryBar data={spotHist} hours={spotHours} setHours={setSpotHours} locked={pro.locked} gated={pro.gated} onUpsell={proUpsell} /> : null}
-        {layers.on.air && !nav && !replay && !hoop ? <AirChip data={air} onList={() => setAirListOpen(true)} locked={pro.locked} gated={pro.gated} onUpsell={proUpsell} /> : null}
+        {layers.on.air && !nav && !replay && !hoop ? <AirChip data={airVisible} onList={() => setAirListOpen(true)} locked={pro.locked} gated={pro.gated} onUpsell={proUpsell} /> : null}
         {probe ? (
           <View style={st.probe} pointerEvents="none">
             {probeAt ? <Text style={st.probeC}>{formatLatLon(probeAt.lat, probeAt.lon)}</Text> : <Text style={st.probeL}>Move the map under the crosshair</Text>}
@@ -1424,6 +1439,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
       {today ? <TodaySheet onClose={() => setToday(false)} onOpenCatchMap={() => { setToday(false); setLayers((p) => ({ ...p, on: { ...p.on, catches: true } })); setCatchHours(24); }} /> : null}
       {toast ? <View style={st.toast} pointerEvents="none"><Text style={st.toastT}>{toast}</Text></View> : null}
       <ProPaywall visible={paywall} onClose={() => setPaywall(false)} />
+      <MyPlanes visible={myPlanes} onClose={() => setMyPlanes(false)} locked={pro.locked} onUpsell={proUpsell} />
       {panel === 'search' ? <SearchSheet boat={here()} center={view ? { lat: (view.minLat + view.maxLat) / 2, lon: (view.minLon + view.maxLon) / 2 } : null} mySpots={mySpots} publicSpots={publicSpots} harbors={harborFc} onPick={onSearchPick} onClose={() => setPanel('none')} /> : null}
     </View>
   );

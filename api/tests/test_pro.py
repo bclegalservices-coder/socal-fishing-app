@@ -1,4 +1,4 @@
-"""Channel Nav Pro (Nov 22): 30-day trial, Stripe subscription, comp, refund — logic tested with a fake DB + Stripe."""
+"""Channel Nav Pro (Nov 22): free trial (P.TRIAL_DAYS), Stripe subscription, comp, refund — logic tested with a fake DB + Stripe."""
 import asyncio
 import hashlib
 import hmac
@@ -161,7 +161,7 @@ def test_me_starts_trial_then_expires(monkeypatch=None):
     pool, _ = _patch(mp, store)
     try:
         e = asyncio.run(P.me(pool, "tok"))
-        assert e["pro"] and e["status"] == "trialing" and e["trial_days_left"] in (29, 30)
+        assert e["pro"] and e["status"] == "trialing" and e["trial_days_left"] in (P.TRIAL_DAYS - 1, P.TRIAL_DAYS)
         # second launch: still the same trial, no duplicate row
         e2 = asyncio.run(P.me(pool, "tok"))
         assert e2["pro"] and len(store["subs"]) == 1
