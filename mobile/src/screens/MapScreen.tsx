@@ -821,6 +821,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
     const s = planeLists.watchedOf(p);
     return s ? { hex: p.hex, reg: p.reg, name: s.params.label || p.reg || p.hex.toUpperCase() } : undefined;
   }, [planeLists.watchedOf]);
+  const isPlaneSaved = useCallback((p: Plane) => !!planeLists.watchedOf(p), [planeLists.watchedOf]);
   const airVisible = useMemo(() => blockAir(air, planeLists.blocked), [air, planeLists.blocked]);
   const [airListOpen, setAirListOpen] = useState(false);
   const whales = useWhales(!!layers.on.whales, view, whaleBump);
@@ -1152,13 +1153,14 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
       {awake === 'always' || (awake === 'active' && (nav || active || hoop)) ? <StayAwake /> : null}
       {layers.on.air && !pro.locked ? <AirListSheet data={airVisible} visible={airListOpen} boat={here()} onClose={() => setAirListOpen(false)}
         onPick={(p) => { setAirListOpen(false); jumpToPlane(p); track('air_list_pick', { spotter: p.spotter }); }}
-        watch={planeLists.watch} block={planeLists.block} isSaved={(p) => !!planeLists.watchedOf(p)}
+        watch={planeLists.watch} block={planeLists.block} isSaved={isPlaneSaved}
         onSave={(p) => { planeLists.addWatch({ hex: p.hex, tail: p.reg ?? undefined, label: p.reg || p.callsign || p.hex.toUpperCase() }); track('air_saved'); }}
         onUnsave={(p) => planeLists.unwatchPlane(p)}
         onBlock={(p) => planeLists.addBlock({ hex: p.hex, tail: p.reg ?? undefined, label: p.reg || p.hex.toUpperCase() })}
         onAddTail={(t) => planeLists.addWatch({ tail: t, label: t })}
         onBlockTail={(t) => planeLists.addBlock({ tail: t, label: t })}
-        onRemoveSub={(id) => planeLists.remove(id)} /> : null}
+        onRemoveSub={(id) => planeLists.remove(id)}
+        onToggleNotify={(w, on) => planeLists.setNotify(w.id, on, w.params)} /> : null}
       {hoop ? <HoopOrderSheet set={hoop} now={hoopNow} visible={hoopOrderOpen} onMove={(no, dir) => setHoop(H.moveInLine(hoop, no, dir))} onClose={() => setHoopOrderOpen(false)} /> : null}
       <MapView style={StyleSheet.absoluteFill} mapStyle={mapStyle as any} attribution logo={false} compass={false}
         onPress={onMapPress} onLongPress={onLongPress}

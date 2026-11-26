@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { registerPush } from './screens/AlertsScreen';
 
-export type PlaneParams = { hex?: string; tail?: string; label?: string };
+export type PlaneParams = { hex?: string; tail?: string; label?: string; notify?: boolean };
 export type PlaneSub = { id: string; kind: 'plane' | 'plane_block'; params: PlaneParams; active?: boolean };
 type PlaneLike = { hex: string; reg: string | null };
 
@@ -69,10 +69,16 @@ export function usePlaneLists() {
     await load();
   }, [load]);
 
+  // Turn push notifications on/off for one saved plane (keeps it saved either way).
+  const setNotify = useCallback(async (id: string, on: boolean, params: PlaneParams) => {
+    await supabase.from('alert_subscriptions').update({ params: { ...params, notify: on } }).eq('id', id);
+    await load();
+  }, [load]);
+
   const unwatchPlane = useCallback(async (p: PlaneLike) => {
     const w = watchedOf(p);
     if (w) await remove(w.id);
   }, [watchedOf, remove]);
 
-  return { watch, block, blocked, watchedOf, addWatch, addBlock, remove, unwatchPlane, reload: load };
+  return { watch, block, blocked, watchedOf, addWatch, addBlock, remove, setNotify, unwatchPlane, reload: load };
 }

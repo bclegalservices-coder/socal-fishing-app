@@ -2,7 +2,7 @@
 // low and slow over the ocean is usually a fish-spotter plane sitting on a school. Data: the server's GET /air
 // (ADS-B, shared by hobbyist receivers), refreshed every 10 s while the layer is on and the app is open.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Animated, AppState, Easing, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Animated, AppState, Easing, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { GeoJSONSource, Layer, Marker } from '@maplibre/maplibre-react-native';
@@ -213,14 +213,15 @@ export function AirChip({ data, onList, locked, gated, onUpsell }: { data: AirDa
 }
 
 /** Nov 1: every plane the app knows about right now — spotters & circling first, then watched, then nearest. */
-type PlaneListItem = { id: string; params: { hex?: string; tail?: string; label?: string } };
+type PlaneListItem = { id: string; params: { hex?: string; tail?: string; label?: string; notify?: boolean } };
 
 /** Nov 23: the Planes hub — Nearby / Watching / Blocked tabs, a search box, and one-tap Save / Block on every row. */
-export function AirListSheet({ data, visible, boat, onPick, onClose, watch, block, isSaved, onSave, onUnsave, onBlock, onAddTail, onBlockTail, onRemoveSub }: {
+export function AirListSheet({ data, visible, boat, onPick, onClose, watch, block, isSaved, onSave, onUnsave, onBlock, onAddTail, onBlockTail, onRemoveSub, onToggleNotify }: {
   data: AirData | null; visible: boolean; boat: { lat: number; lon: number } | null; onPick: (p: Plane) => void; onClose: () => void;
   watch: PlaneListItem[]; block: PlaneListItem[]; isSaved: (p: Plane) => boolean;
   onSave: (p: Plane) => void; onUnsave: (p: Plane) => void; onBlock: (p: Plane) => void;
   onAddTail: (tail: string) => void; onBlockTail: (tail: string) => void; onRemoveSub: (id: string) => void;
+  onToggleNotify: (item: PlaneListItem, on: boolean) => void;
 }) {
   const st = useSt();
   const [tab, setTab] = useState<'nearby' | 'watching' | 'blocked'>('nearby');
@@ -237,15 +238,15 @@ export function AirListSheet({ data, visible, boat, onPick, onClose, watch, bloc
     return list.sort((a, b) => a.rank - b.rank || (a.nm ?? 1e9) - (b.nm ?? 1e9));
   }, [data, boat, isSaved, query]);
 
-  const Tab = ({ k, label, n }: { k: 'nearby' | 'watching' | 'blocked'; label: string; n: number }) => (
-    <Pressable onPress={() => setTab(k)} style={[st.tab, tab === k && st.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === k }}>
-      <Text style={[st.tabT, tab === k && st.tabTOn]}>{label}</Text>
-      <View style={[st.tabN, tab === k && st.tabNOn]}><Text style={st.tabNT}>{n}</Text></View>
-    </Pressable>
-  );
+  const tabDefs: { k: 'nearby' | 'watching' | 'blocked'; label: string; n: number }[] = [
+    { k: 'nearby', label: 'Nearby', n: data?.planes.length ?? 0 },
+    { k: 'watching', label: 'Watching', n: watch.length },
+    { k: 'blocked', label: 'Blocked', n: block.length },
+  ];
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={st.kav} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Pressable style={st.dim} onPress={onClose} />
       <View style={st.sheet}>
         <View style={st.sheetHead}>
@@ -261,9 +262,12 @@ export function AirListSheet({ data, visible, boat, onPick, onClose, watch, bloc
         </View>
 
         <View style={st.tabs}>
-          <Tab k="nearby" label="Nearby" n={data?.planes.length ?? 0} />
-          <Tab k="watching" label="Watching" n={watch.length} />
-          <Tab k="blocked" label="Blocked" n={block.length} />
+          {tabDefs.map((t) => (
+            <Pressable key={t.k} onPress={() => setTab(t.k)} style={[st.tab, tab === t.k && st.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.k }}>
+              <Text style={[st.tabT, tab === t.k && st.tabTOn]}>{t.label}</Text>
+              <View style={[st.tabN, tab === t.k && st.tabNOn]}><Text style={st.tabNT}>{t.n}</Text></View>
+            </Pressable>
+          ))}
         </View>
 
         {tab === 'nearby' ? (
@@ -321,13 +325,22 @@ export function AirListSheet({ data, visible, boat, onPick, onClose, watch, bloc
               <Pressable onPress={() => { const t = addW.trim(); if (t) { onAddTail(t); setAddW(''); } }} style={({ pressed }) => [st.addBtn, pressed && { opacity: 0.85 }]} accessibilityRole="button"><Text style={st.addBtnT}>Add</Text></Pressable>
             </View>
             <ScrollView style={{ maxHeight: 330 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">
-              {watch.length ? watch.map((w) => (
-                <View key={w.id} style={st.subRow}>
-                  <View style={[st.subDot, { backgroundColor: AIR_COLORS.watched }]}><Ionicons name="star" size={14} color="#FFFFFF" /></View>
-                  <Text style={st.subT} numberOfLines={1}>{w.params.label || w.params.tail || w.params.hex}</Text>
-                  <Pressable onPress={() => onRemoveSub(w.id)} hitSlop={8} style={st.subTrash} accessibilityRole="button" accessibilityLabel="Remove"><Ionicons name="trash-outline" size={18} color={colors.alert} /></Pressable>
-                </View>
-              )) : <Text style={st.lSub}>No saved planes yet. Tap the ☆ on any plane, or add one above.</Text>}
+              {watch.length ? watch.map((w) => {
+                const notifyOn = w.params.notify !== false;
+                return (
+                  <View key={w.id} style={st.subRow}>
+                    <View style={[st.subDot, { backgroundColor: AIR_COLORS.watched }]}><Ionicons name="star" size={14} color="#FFFFFF" /></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={st.subT} numberOfLines={1}>{w.params.label || w.params.tail || w.params.hex}</Text>
+                      <Text style={st.subNote} numberOfLines={1}>{notifyOn ? 'Notifications on — pings when it flies off the coast' : 'Notifications off — saved, but no pings'}</Text>
+                    </View>
+                    <Pressable onPress={() => onToggleNotify(w, !notifyOn)} hitSlop={6} style={[st.notifyBtn, notifyOn && st.notifyBtnOn]} accessibilityRole="switch" accessibilityState={{ checked: notifyOn }} accessibilityLabel="Notifications for this plane">
+                      <Ionicons name={notifyOn ? 'notifications' : 'notifications-off-outline'} size={17} color={notifyOn ? '#FFFFFF' : colors.muted} />
+                    </Pressable>
+                    <Pressable onPress={() => onRemoveSub(w.id)} hitSlop={6} style={st.subTrash} accessibilityRole="button" accessibilityLabel="Remove"><Ionicons name="trash-outline" size={18} color={colors.alert} /></Pressable>
+                  </View>
+                );
+              }) : <Text style={st.lSub}>No saved planes yet. Tap the ☆ on any plane, or add one above.</Text>}
             </ScrollView>
           </View>
         ) : null}
@@ -351,6 +364,7 @@ export function AirListSheet({ data, visible, boat, onPick, onClose, watch, bloc
           </View>
         ) : null}
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -564,6 +578,10 @@ const useSt = makeStyles((colors) => ({
   subDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   subT: { flex: 1, color: colors.text, fontSize: 15.5, fontWeight: '700' },
   subTrash: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  subNote: { color: colors.muted, fontSize: 11.5, fontWeight: '600', marginTop: 1 },
+  notifyBtn: { width: 38, height: 38, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.panelSolid, alignItems: 'center', justifyContent: 'center' },
+  notifyBtnOn: { backgroundColor: AIR_COLORS.watched, borderColor: AIR_COLORS.watched },
+  kav: { flex: 1 },
   quick: { paddingVertical: 10, gap: 8 },
   quickRow: { flexDirection: 'row', gap: 9 },
   quickBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 46, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border },

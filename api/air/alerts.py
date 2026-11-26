@@ -147,7 +147,10 @@ def decide_planes(subs: list[dict], planes: list[dict], now: datetime, premium: 
             continue
         if premium and s["user_id"] not in pro_users:
             continue
-        hx, tail = _ids(s.get("params") or {})
+        params = s.get("params") or {}
+        if params.get("notify") is False:   # the person turned pings off for this plane (still saved, just silent)
+            continue
+        hx, tail = _ids(params)
         if not hx and not tail:
             continue
         blk = blocked.get(s["user_id"]) or set()
