@@ -1,7 +1,7 @@
 // WindAlert-style wind: the water colored by forecast wind speed, plus short white streaks that drift with the wind.
 // Pure MapLibre (a raster layer + a GeoJSON line layer updated ~12 times a second), so no extra phone add-ons.
 // The streaks pause when the app is in the background or the wind layer is off, to save battery.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { GeoJSONSource, Layer, RasterSource } from '@maplibre/maplibre-react-native';
 import { okTile } from '../config';
@@ -50,29 +50,48 @@ export function WindLayer({ hour, on, opacity, view }: { hour?: Hour; on: boolea
     return () => { alive = false; };
   }, [on, hour?.uv]);
 
-  const box = useMemo(() => view && { ...view }, [view?.minLon, view?.minLat, view?.maxLon, view?.maxLat, view?.zoom]);
+  // The latest map view, kept in a ref so the animation loop reads it every frame WITHOUT restarting.
+  // (The old code listed `box` as a dependency, so every pan/zoom tore down the loop, wiped all 950 streaks
+  // and rebuilt them from nothing — that's why half the screen went blank for a second or two when you moved.)
+  const boxRef = useRef<View4>(view);
+  boxRef.current = view;
 
-  // Move the streaks.
+  // Move the streaks. The loop starts once (wind on + grid loaded + app in front) and runs continuously;
+  // panning or zooming never restarts it. Streaks keep going 20% past the screen edges (PAD) so the edges stay
+  // full while you pan, and a streak that drifts off-view (or onto land, once the grid is land-masked) respawns
+  // on the water in the current view. The field tops itself back up to PARTICLES a few at a time.
   useEffect(() => {
-    if (!on || !grid || !box || !active) { setFc(EMPTY); return; }
+    if (!on || !grid || !active) { setFc(EMPTY); parts.current = []; return; }
+    const PAD = 0.2;
     const spawn = () => {
-      const lon = box.minLon + Math.random() * (box.maxLon - box.minLon);
-      const lat = box.minLat + Math.random() * (box.maxLat - box.minLat);
-      return { trail: [[lon, lat]] as [number, number][], age: 0, life: 25 + Math.floor(Math.random() * 40) };
+      const b = boxRef.current;
+      if (!b) return null;
+      const padLon = (b.maxLon - b.minLon) * PAD, padLat = (b.maxLat - b.minLat) * PAD;
+      for (let tries = 0; tries < 6; tries++) {
+        const lon = b.minLon - padLon + Math.random() * (b.maxLon - b.minLon + 2 * padLon);
+        const lat = b.minLat - padLat + Math.random() * (b.maxLat - b.minLat + 2 * padLat);
+        if (sampleUV(grid, lon, lat)) return { trail: [[lon, lat]] as [number, number][], age: 0, life: 25 + Math.floor(Math.random() * 40) };
+      }
+      return null;   // only land in the samples (masked grid) — skip this one, retry next frame
     };
-    parts.current = Array.from({ length: PARTICLES }, spawn);
-    // Screen-based speed: a 20-knot wind moves a streak ~2.5 screen points per frame at any zoom.
-    const degPerPx = 360 / (256 * 2 ** box.zoom);
-    const step = (degPerPx * 3.2) / 10.3;   // per (m/s)
     const t = setInterval(() => {
+      const b = boxRef.current;
+      if (!b) return;
+      // Screen-based speed: a 20-knot wind moves a streak ~2.5 screen points per frame at any zoom.
+      const degPerPx = 360 / (256 * 2 ** b.zoom);
+      const step = (degPerPx * 3.2) / 10.3;   // per (m/s); re-read each frame so zoom changes stay smooth
+      const padLon = (b.maxLon - b.minLon) * PAD, padLat = (b.maxLat - b.minLat) * PAD;
+      while (parts.current.length < PARTICLES) { const s = spawn(); if (!s) break; parts.current.push(s); }
       const feats: any[] = [];
       for (let k = 0; k < parts.current.length; k++) {
-        let p = parts.current[k];
+        const p = parts.current[k];
         const [lon, lat] = p.trail[p.trail.length - 1];
         const w = sampleUV(grid, lon, lat);
         p.age++;
-        if (!w || p.age > p.life || lon < box.minLon || lon > box.maxLon || lat < box.minLat || lat > box.maxLat) {
-          p = parts.current[k] = spawn();
+        const off = lon < b.minLon - padLon || lon > b.maxLon + padLon || lat < b.minLat - padLat || lat > b.maxLat + padLat;
+        if (!w || p.age > p.life || off) {
+          const s = spawn();
+          if (s) parts.current[k] = s;
           continue;
         }
         const kc = 1 / Math.max(0.2, Math.cos((lat * Math.PI) / 180));
@@ -86,7 +105,7 @@ export function WindLayer({ hour, on, opacity, view }: { hour?: Hour; on: boolea
       setFc({ type: 'FeatureCollection', features: feats });
     }, FRAME_MS);
     return () => clearInterval(t);
-  }, [on, grid, box, active]);
+  }, [on, grid, active]);
 
   if (!on || !hour) return null;
   return (

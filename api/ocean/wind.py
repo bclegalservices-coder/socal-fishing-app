@@ -115,8 +115,16 @@ def radar_tiles(store, lats, lons, dbz, base: str, bbox: tuple) -> int:
     return n
 
 
-def uv_grid(lats, lons, u, v) -> dict:
-    """Small wind grid (m/s) the app uses to move the wind streaks."""
+def uv_grid(lats, lons, u, v, mask=None) -> dict:
+    """Small wind grid (m/s) the app uses to move the wind streaks. With a land mask, land cells are set to
+    null so the streaks stay on the water (the colored wind raster is already masked the same way; Nov 30)."""
+    u = np.asarray(u, dtype=float)
+    v = np.asarray(v, dtype=float)
+    if mask is not None:
+        lo, la = np.meshgrid(np.asarray(lons, dtype=float), np.asarray(lats, dtype=float))   # (nlat, nlon)
+        land = mask.is_land(la, lo)
+        u = np.where(land, np.nan, u)
+        v = np.where(land, np.nan, v)
     r = lambda a: [[None if not math.isfinite(float(x)) else round(float(x), 1) for x in row] for row in a]  # noqa: E731
     return {"lats": [round(float(x), 4) for x in lats], "lons": [round(float(x), 4) for x in lons], "u": r(u), "v": r(v)}
 
@@ -236,7 +244,7 @@ def run(store, bbox: tuple, region: str = "socal") -> dict:
         tbase = f"tiles/wind/{region}/{tag}/h{i:03d}"
         n = speed_tiles(store, lats, lons, u, v, tbase, bbox, mask)
         uvk = f"vectors/wind/{region}/{tag}/h{i:03d}.uv.json"
-        store.put(uvk, json.dumps(uv_grid(lats, lons, u, v), separators=(",", ":")).encode(), "application/json")
+        store.put(uvk, json.dumps(uv_grid(lats, lons, u, v, mask), separators=(",", ":")).encode(), "application/json")
         hours.append({"fh": i, "valid": valid.isoformat(), "url": store.url(key), "model": "HRRR 3 km" if src == "hrrr" else "GFS 25 km",
                       "tiles": store.url(tbase) + "/{z}/{x}/{y}.png" if n else None, "uv": store.url(uvk)})
         print(f"wind {i + 1}/{len(plan)}: {src.upper()} {valid:%a %H:%MZ} ✓")
