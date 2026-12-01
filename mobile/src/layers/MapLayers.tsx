@@ -230,8 +230,11 @@ export function MapLayers({ catalog, s, compareOffset, radarPlaying, onBuoyPress
         const isFc = f.label.startsWith('Forecast');
         const rid = `radar-${idOf(f.tiles)}`;   // unique per frame time, so a moving time window never reuses an id
         return (
+          // Nov 30: radar rides in the FEATURES band (above the opaque base map — satellite / relief / HD bottom —
+          // which share the SHADING band), so a base layer switched on after radar can't bury it. Still below the
+          // boat & location beacon (those are always added above FEATURES_TOP).
           <RasterSource key={rid} id={rid} tiles={[f.tiles]} tileSize={isFc ? 256 : 512} maxzoom={isFc ? 8 : 12} attribution={isFc ? undefined : RADAR_ATTRIBUTION}>
-            <Layer beforeId={below(SHADING_TOP)} key={`${rid}-layer`} type="raster" id={`${rid}-layer`}
+            <Layer beforeId={below(FEATURES_TOP)} key={`${rid}-layer`} type="raster" id={`${rid}-layer`}
               style={{ visibility: vis(s.on.radar), rasterOpacity: show ? s.opacity.radar : 0, rasterOpacityTransition: { duration: 500, delay: 0 } as any, rasterFadeDuration: 0, rasterResampling: 'linear' }} />
           </RasterSource>
         );
