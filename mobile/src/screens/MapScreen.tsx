@@ -144,7 +144,9 @@ let goToWarned = false, autoWarned = false;
 
 type Selected = { kind: 'spot' | 'pin' | 'saved'; pt: Pt & { subtitle?: string; id?: string; saveName?: string; sponsor?: string; sponsorTags?: string[] } } | null;
 type Panel = 'none' | 'routes' | 'tracks' | 'layers' | 'search' | 'actions';
-export type PickRequest = { kind: 'spot' | 'saved'; pt: Pt & { subtitle?: string; id?: string }; go?: boolean; route?: Pt[]; air?: string; sci?: boolean } | null;
+export type PickRequest = { kind: 'spot' | 'saved'; pt: Pt & { subtitle?: string; id?: string }; go?: boolean; route?: Pt[]; air?: string; sci?: boolean }
+  | { kind: 'action'; spotter?: boolean; hoop?: boolean }   // fired by the More menu (TabBar): turn on spotter layers / start hoop netting
+  | null;
 
 const fc = (features: any[]) => ({ type: 'FeatureCollection' as const, features });
 const pointF = (p: Pt, props: Record<string, unknown> = {}) => ({ type: 'Feature' as const, properties: props, geometry: { type: 'Point' as const, coordinates: [p.lon, p.lat] } });
@@ -379,6 +381,11 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   useEffect(() => {
     if (!pick) return;
     setPanel('none'); setCrew(null);
+    if (pick.kind === 'action') {                                    // the More menu: no place to fly to, just flip the feature on
+      if (pick.spotter) setLayersSafe((p) => ({ ...p, on: { ...p.on, air: true, spotHist: true } }));
+      if (pick.hoop) startHoop();
+      clearPick(); return;
+    }
     if (pick.sci) { showSci(); setSciNow(Date.now()); clearPick(); return; }   // tapped a San Clemente closure notification
     if (pick.air) {                                                    // tapped a spotter-plane notification: show the plane
       setLayersSafe((p) => ({ ...p, on: { ...p.on, air: true } })); setSel(null); setAirSel(pick.air);

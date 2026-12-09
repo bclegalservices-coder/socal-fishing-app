@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { colors, makeStyles } from '../theme';
 import { Btn, Note } from '../components/ui';
-import { moonDay, nextPhases } from './moon';
+import { moonDay, nextPhases, everydayMoon } from './moon';
 
 const LIT = '#F2EEDF', DARK = '#26303D', CRATER = 'rgba(70,70,60,0.13)';
 const DAY_MS = 86400000;
@@ -59,6 +59,7 @@ export function MoonView({ lat, lon, place }: { lat: number; lon: number; place:
           <MoonGraphic phase={m.phase} fraction={m.fraction} size={170} />
         </View>
         <Text style={st.heroName}>{m.name}</Text>
+        <Text style={st.heroCommon}>{everydayMoon(m.name)}</Text>
         {m.event ? <Text style={st.heroEvent}>Exactly at {time(m.event.at)}</Text> : null}
         <View style={st.stats}>
           <Stat label="Lit" value={`${Math.round(m.fraction * 100)}%`} />
@@ -118,6 +119,7 @@ const useSt = makeStyles((colors) => ({
   hero: { backgroundColor: '#0E1A2B', borderRadius: 22, padding: 18, alignItems: 'center' },
   heroDate: { color: 'rgba(255,255,255,0.75)', fontSize: 14, fontWeight: '700' },
   heroName: { color: '#FFFFFF', fontSize: 26, fontWeight: '800' },
+  heroCommon: { color: 'rgba(255,255,255,0.72)', fontSize: 15, fontWeight: '600', marginTop: 3 },
   heroEvent: { color: '#F5C96B', fontSize: 14, fontWeight: '700', marginTop: 2 },
   heroSub: { color: 'rgba(255,255,255,0.75)', fontSize: 13, marginTop: 10 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, width: '100%' },

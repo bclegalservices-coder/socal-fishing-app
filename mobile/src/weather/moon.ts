@@ -126,6 +126,21 @@ function dayName(phase: number, event: { name: string } | null): string {
   return 'Waning Crescent';
 }
 
+/** The plain, everyday name shown under the precise phase name (e.g. "Waning Gibbous" → "Gibbous moon · shrinking"). */
+export function everydayMoon(name: string): string {
+  switch (name) {
+    case 'New Moon': return 'New moon · the dark moon';
+    case 'Waxing Crescent': return 'Crescent moon · growing';
+    case 'First Quarter': return 'Half moon · growing';
+    case 'Waxing Gibbous': return 'Gibbous moon · growing';
+    case 'Full Moon': return 'Full moon · fully lit';
+    case 'Waning Gibbous': return 'Gibbous moon · shrinking';
+    case 'Last Quarter': return 'Half moon · shrinking';
+    case 'Waning Crescent': return 'Crescent moon · shrinking';
+    default: return name;
+  }
+}
+
 /** Everything for one local calendar day (midnight to midnight on this phone) at a place. */
 export function moonDay(day: Date, lat: number, lon: number): MoonDay {
   const t0 = midnight(day);

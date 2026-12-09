@@ -1,0 +1,49 @@
+// The "More" tab opens this: the two features buddies kept missing (spotter planes + hoop netting), plus Me.
+// Me used to be its own tab; it moved in here so the bar stays at six without crowding.
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, makeStyles } from '../theme';
+import { Sheet } from './ui';
+
+export function MoreMenu({ onSpotter, onHoop, onMe, onClose }:
+  { onSpotter: () => void; onHoop: () => void; onMe: () => void; onClose: () => void }) {
+  const st = useSt();
+  const insets = useSafeAreaInsets();
+  const rows = [
+    { key: 'spotter', icon: 'airplane', tint: '#E0792B', title: 'Spotter planes', sub: "Planes circling now + where they've been today", onPress: onSpotter },
+    { key: 'hoop', icon: 'ellipse-outline', tint: '#FF2BD6', title: 'Hoop netting', sub: 'Number your nets, pull them in soak order', onPress: onHoop },
+    { key: 'me', icon: 'person-circle-outline', tint: colors.accent, title: 'Me', sub: 'Profile, settings and account', onPress: onMe },
+  ] as const;
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Pressable style={st.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close menu" />
+      <View style={[st.dock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <Sheet maxHeight={430} onClose={onClose}>
+          <Text style={st.title}>More</Text>
+          {rows.map((r) => (
+            <Pressable key={r.key} onPress={r.onPress} style={({ pressed }) => [st.row, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button" accessibilityLabel={r.title}>
+              <View style={[st.sq, { backgroundColor: r.tint + '1F' }]}><Ionicons name={r.icon as any} size={22} color={r.tint} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={st.rt}>{r.title}</Text>
+                <Text style={st.rs} numberOfLines={2}>{r.sub}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={colors.faint} />
+            </Pressable>
+          ))}
+        </Sheet>
+      </View>
+    </View>
+  );
+}
+
+const useSt = makeStyles((colors) => ({
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.32)' },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  title: { color: colors.text, fontSize: 20, fontWeight: '800', marginBottom: 4, paddingHorizontal: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.panelSolid, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12 },
+  sq: { width: 42, height: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  rt: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  rs: { color: colors.muted, fontSize: 12.5, lineHeight: 16, marginTop: 1 },
+}));

@@ -19,6 +19,7 @@ import { sharingActive } from './src/community/groupsApi';
 import { ThemeProvider, colors, makeStyles, useTheme } from './src/theme';
 import type { SavedSpot } from './src/storage';
 import { TabBar, type Tab } from './src/components/TabBar';
+import { MoreMenu } from './src/components/MoreMenu';
 import { MapScreen, type PickRequest } from './src/screens/MapScreen';
 import { SpotsScreen } from './src/screens/SpotsScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
@@ -44,6 +45,7 @@ function AppInner() {
   const { palette } = useTheme();
   const [tab, setTab] = useState<Tab>('map');
   const [pick, setPick] = useState<PickRequest>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [mySpots, setMySpots] = useState<SavedSpot[]>([]);
   const showOnMap = (lat: number, lon: number, name: string) => { setPick({ kind: 'spot', pt: { lat, lon, name } }); setTab('map'); track('screen_view', { screen: 'map' }); };
   const goToOnMap = (lat: number, lon: number, name: string) => { setPick({ kind: 'spot', pt: { lat, lon, name }, go: true }); setTab('map'); track('screen_view', { screen: 'map' }); };
@@ -143,7 +145,15 @@ function AppInner() {
           {tab === 'community' ? <View style={StyleSheet.absoluteFill}><CommunityScreen onShowOnMap={showOnMap} /></View> : null}
           {tab === 'me' ? <View style={StyleSheet.absoluteFill}><ProfileScreen onShowOnMap={showOnMap} onOpenSpots={() => goTab('spots')} spotCount={mySpots.length} /></View> : null}
         </View>
-        <TabBar tab={tab} setTab={goTab} badges={{ community: forumNew }} badgeColors={{ community: '#1FD15A' }} />
+        <TabBar tab={tab} setTab={goTab} onMore={() => setMoreOpen(true)} moreActive={tab === 'me' || moreOpen} badges={{ community: forumNew }} badgeColors={{ community: '#1FD15A' }} />
+        {moreOpen ? (
+          <MoreMenu
+            onClose={() => setMoreOpen(false)}
+            onSpotter={() => { setPick({ kind: 'action', spotter: true }); setMoreOpen(false); goTab('map'); track('more_spotter'); }}
+            onHoop={() => { setPick({ kind: 'action', hoop: true }); setMoreOpen(false); goTab('map'); track('more_hoop'); }}
+            onMe={() => { setMoreOpen(false); goTab('me'); }}
+          />
+        ) : null}
         <SafetyNotice onAccepted={() => setLegalOk(true)} />
         {intro ? <SponsorIntro ad={intro} onDone={() => setIntro(null)} /> : null}
         <CouponSheet ad={coupon} onClose={() => setCoupon(null)} />

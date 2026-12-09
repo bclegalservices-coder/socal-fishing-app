@@ -43,7 +43,7 @@ export const DEFAULT_LAYERS: LayerState = {
 const none = { bathy: false, bathyHd: false, contours: false, sst: false, breaks: false, chl: false, chlEdges: false, radar: false, wind: false, buoys: false };
 export const PRESETS: { key: string; label: string; on: Partial<LayerState['on']> }[] = [
   { key: 'tuna', label: 'Tuna hunt', on: { ...none, sst: true, breaks: true, chlEdges: true, contours: true } },
-  { key: 'bottom', label: 'Bottom fishing', on: { ...none, bathy: true, bathyHd: true, contours: true } },
+  { key: 'bottom', label: 'Bottom fishing', on: { ...none, bathyHd: true, contours: true } },
   { key: 'color', label: 'Water color', on: { ...none, chl: true, chlEdges: true, contours: true } },
   { key: 'weather', label: 'Weather check', on: { ...none, radar: true, wind: true, buoys: true } },
   { key: 'chart', label: 'Chart only', on: { ...none } },

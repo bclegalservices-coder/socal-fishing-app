@@ -34,6 +34,8 @@ const STYLES: { key: MapOverlay; label: string; img: any }[] = [
   { key: 'satellite', label: 'Satellite', img: require('../../assets/map-options/satellite.png') },
 ];
 const STYLE_CARDS = STYLES.filter((x) => x.key !== 'relief' || CHART_SETTINGS_AVAILABLE);
+// HD bottom rides the existing bathyHd switch but shows up as a 4th base map (next to Chart/Relief/Satellite).
+const HD_THUMB = require('../../assets/map-options/hdbottom.png');
 
 const LOOKS: { key: ChartLook; label: string; icon: Icon; tint: string; sub: string }[] = [
   { key: 'clean', label: 'Clean', icon: 'map-outline', tint: '#8E8E93', sub: 'Coastline and depth shading. Calm and easy to read.' },
@@ -192,6 +194,8 @@ function LayersSheetInner({ catalog, cached, savedAt, onRetry, s, set, radarPlay
   const b2 = newMaps ? bottom2(catalog) : undefined;
   const lines = newMaps ? bottom2Lines(catalog) : undefined;
   const styleCards = STYLE_CARDS;
+  // HD bottom shows both as a base-map card (up top) and as a Seafloor toggle; the card appears only when its data is ready.
+  const hdAvail = !!(hd || hdWide || b2);
   const hdSub = b2
     ? `Smooth depth colors and seafloor relief · all of SoCal${b2.complete === false ? ` · new look being drawn (${b2.progress ?? 'in progress'})` : ''}`
     : hd || hdWide ? `Sharp rocks, ledges and dense contours · ${hdWide ? (hdWide.complete === false ? 'all of SoCal (still being drawn)' : 'all of SoCal') : 'Catalina, Palos Verdes, LA–Long Beach'}${hdWide && hd ? ' · sharpest around Catalina & Palos Verdes' : ''}` : 'Coming soon — being built';
@@ -283,6 +287,13 @@ function LayersSheetInner({ catalog, cached, savedAt, onRetry, s, set, radarPlay
               </Pressable>
             );
           })}
+          {/* HD bottom rides on top of any base, so it's an independent toggle here (and also in Seafloor), not a pick-one. */}
+          {hdAvail ? (
+            <Pressable key="bathyHd" onPress={() => { toggle('bathyHd'); track('map_style', { style: 'bathyHd' }); }} style={st.styleCard} accessibilityRole="switch" accessibilityState={{ checked: !!s.on.bathyHd }} accessibilityLabel="HD bottom">
+              <View style={[st.thumbWrap, s.on.bathyHd && st.thumbOn]}><Image source={HD_THUMB} style={st.thumb} /></View>
+              <Text style={[st.styleT, s.on.bathyHd && st.styleTOn]}>HD bottom</Text>
+            </Pressable>
+          ) : null}
         </View>
         <Section>
           {overlayOn ? <Strength value={s.opacity.overlay ?? 0.75} onPick={(v) => opacity('overlay', v)} /> : null}
@@ -309,7 +320,7 @@ function LayersSheetInner({ catalog, cached, savedAt, onRetry, s, set, radarPlay
           {Row({ k: "chlEdges", icon: "vector-polyline", tint: C.mint, title: "Green-to-blue edges", sub: "Where bait-rich and clean water meet", disabled: !chl?.dates?.length, last: true })}
         </Section>
 
-        <Section title="Seafloor" foot="For fishing, not navigation.">
+        <Section title="Seafloor" foot="HD bottom is also a base map up top — same switch. These all layer on top of any base map.">
           {Row({ k: "bathyHd", icon: "terrain", tint: '#0E7C86', title: "HD bottom", sub: hdSub, disabled: !hd && !hdWide && !b2 })}
           {s.on.bathyHd ? <Strength value={s.opacity.bathyHd ?? 0.95} onPick={(v) => opacity('bathyHd', v)} /> : null}
           {Row({ k: "bathy", icon: "image-filter-hdr", tint: C.brown, title: "Relief & structure", sub: "Drop-offs and canyon walls", disabled: !bathy?.dates?.length })}

@@ -30,6 +30,7 @@ export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowO
   const theme = useTheme();
   const [session, setSession] = useState<Session | null>(null);
   const [page, setPage] = useState<'main' | 'sources' | 'alerts' | 'offline' | 'fishing' | 'account' | 'coupons' | 'feedback' | 'legal' | 'appearance'>('main');
+  const [proPay, setProPay] = useState(false);   // MUST stay above the early returns below — React requires every render to call the same hooks (Rules of Hooks). Dec 8 fix.
   useEffect(() => {
     if (!supabaseReady) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -70,7 +71,6 @@ export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowO
       <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled"><Account session={session} /></ScrollView></View>
   );
 
-  const [proPay, setProPay] = useState(false);
   return (
     <View style={st.page}>
       <ProPaywall visible={proPay} onClose={() => setProPay(false)} />
