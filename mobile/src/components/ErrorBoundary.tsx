@@ -4,10 +4,14 @@ import { Component, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { reportError } from '../errors';
 
-type State = { err: Error | null };
-export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
-  state: State = { err: null };
-  static getDerivedStateFromError(err: Error): State { return { err }; }
+type State = { err: Error | null; key?: string };
+export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string }, State> {
+  state: State = { err: null, key: this.props.resetKey };
+  static getDerivedStateFromError(err: Error): Partial<State> { return { err }; }
+  // When resetKey changes (e.g. you leave a crashed tab and come back), clear the error and re-render the screen.
+  static getDerivedStateFromProps(p: { resetKey?: string }, s: State): Partial<State> | null {
+    return p.resetKey !== undefined && p.resetKey !== s.key ? { err: null, key: p.resetKey } : null;
+  }
   componentDidCatch(err: Error, info: any) { reportError(Object.assign(err, { stack: `${err.stack ?? ''}\n--- component ---${info?.componentStack ?? ''}` }), 'screen'); }
   render() {
     if (!this.state.err) return this.props.children;

@@ -136,14 +136,14 @@ function AppInner() {
         <View style={st.body}>
           {/* The map stays mounted so GPS, navigation and track recording keep running on every tab. */}
           <View style={[StyleSheet.absoluteFill, tab !== 'map' && st.hidden]} pointerEvents={tab === 'map' ? 'auto' : 'none'}>
-            <MapScreen pick={pick} clearPick={() => setPick(null)} onSpotsChanged={setMySpots} reloadKey={reloadKey} onWeather={showWeather} />
+            <ErrorBoundary resetKey={tab}><MapScreen pick={pick} clearPick={() => setPick(null)} onSpotsChanged={setMySpots} reloadKey={reloadKey} onWeather={showWeather} /></ErrorBoundary>
           </View>
           {/* Weather stays mounted after first visit so switching tabs doesn't refetch. */}
-          {wxMounted ? <View style={[StyleSheet.absoluteFill, tab !== 'weather' && st.gone]} pointerEvents={tab === 'weather' ? 'auto' : 'none'}><WeatherScreen at={weatherAt} mySpots={mySpots} /></View> : null}
-          {tab === 'spots' ? <View style={StyleSheet.absoluteFill}><SpotsScreen mySpots={mySpots} onPick={(p) => { setPick(p); setTab('map'); }} onImported={() => setReloadKey((k) => k + 1)} /></View> : null}
-          {tab === 'crew' ? <View style={StyleSheet.absoluteFill}><CrewScreen groupNav={groupNav} openGroup={openGroup} /></View> : null}
-          {tab === 'community' ? <View style={StyleSheet.absoluteFill}><CommunityScreen onShowOnMap={showOnMap} /></View> : null}
-          {tab === 'me' ? <View style={StyleSheet.absoluteFill}><ProfileScreen onShowOnMap={showOnMap} onOpenSpots={() => goTab('spots')} spotCount={mySpots.length} /></View> : null}
+          {wxMounted ? <View style={[StyleSheet.absoluteFill, tab !== 'weather' && st.gone]} pointerEvents={tab === 'weather' ? 'auto' : 'none'}><ErrorBoundary resetKey={tab}><WeatherScreen at={weatherAt} mySpots={mySpots} /></ErrorBoundary></View> : null}
+          {tab === 'spots' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><SpotsScreen mySpots={mySpots} onPick={(p) => { setPick(p); setTab('map'); }} onImported={() => setReloadKey((k) => k + 1)} /></ErrorBoundary></View> : null}
+          {tab === 'crew' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><CrewScreen groupNav={groupNav} openGroup={openGroup} /></ErrorBoundary></View> : null}
+          {tab === 'community' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><CommunityScreen onShowOnMap={showOnMap} /></ErrorBoundary></View> : null}
+          {tab === 'me' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><ProfileScreen onShowOnMap={showOnMap} onOpenSpots={() => goTab('spots')} spotCount={mySpots.length} /></ErrorBoundary></View> : null}
         </View>
         <TabBar tab={tab} setTab={goTab} onMore={() => setMoreOpen(true)} moreActive={tab === 'me' || moreOpen} badges={{ community: forumNew }} badgeColors={{ community: '#1FD15A' }} />
         {moreOpen ? (
