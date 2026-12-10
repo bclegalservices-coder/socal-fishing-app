@@ -160,6 +160,44 @@ async def checkout(pool, token: str) -> dict:
     return {"url": sess["url"]}
 
 
+async def intent(pool, token: str) -> dict:
+    """Custom checkout (our own branded page with Stripe's Payment Element): create the subscription and hand the
+    browser a client secret to confirm the first $4.99 payment. The webhook flips the member to Pro.
+    Needs STRIPE_PUBLISHABLE_KEY and STRIPE_PRO_PRICE_ID (a $4.99/mo recurring Price) — the Subscriptions API wants a
+    real Price, so unlike the hosted page we can't price it inline here."""
+    if not enabled():
+        raise PermissionError("Subscriptions aren't switched on yet.")
+    pub = os.environ.get("STRIPE_PUBLISHABLE_KEY")
+    price_id = os.environ.get("STRIPE_PRO_PRICE_ID")
+    if not pub or not price_id:
+        raise RuntimeError("Set STRIPE_PUBLISHABLE_KEY and STRIPE_PRO_PRICE_ID to use the custom checkout page.")
+    user = await user_from_token(token)
+    if not user:
+        raise PermissionError("Please sign in again.")
+    uid, email = user["id"], user.get("email")
+    async with pool.connection() as conn:
+        row = await _get_row(conn, uid)
+        if row is None:
+            await conn.execute("insert into subscriptions (user_id, tier, status, email, updated_at) values (%s,'pro','inactive',%s,now()) on conflict (user_id) do nothing", (uid, email))
+            row = await _get_row(conn, uid)
+        customer = await _ensure_customer(conn, row, uid, email)
+    sub = await _stripe("POST", "/subscriptions", {
+        "customer": customer,
+        "items[0][price]": price_id,
+        "items[0][quantity]": "1",
+        "payment_behavior": "default_incomplete",
+        "payment_settings[save_default_payment_method]": "on_subscription",
+        "expand[]": "latest_invoice.payment_intent",
+        "metadata[user_id]": uid,
+    })
+    inv = sub.get("latest_invoice") or {}
+    pi = (inv.get("payment_intent") or {}) if isinstance(inv, dict) else {}
+    cs = pi.get("client_secret")
+    if not cs:
+        raise RuntimeError("Stripe didn't return a payment to confirm.")
+    return {"client_secret": cs, "publishable_key": pub, "price_cents": PRICE_CENTS, "email": email}
+
+
 async def portal(pool, token: str) -> dict:
     """Stripe's own 'manage / cancel my subscription' page — one-click cancel, as the law wants."""
     if not enabled():

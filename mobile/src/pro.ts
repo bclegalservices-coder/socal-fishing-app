@@ -8,7 +8,7 @@
 // browser), which is why no card UI lives in the app.
 import { useEffect, useState } from 'react';
 import { AppState, Linking } from 'react-native';
-import { API_URL } from './config';
+import { API_URL, CHART_HELPER } from './config';
 import { currentConfig, onConfig } from './appConfig';
 import { supabase, supabaseReady } from './supabase';
 
@@ -95,11 +95,16 @@ export function usePro(): ProState {
 export async function startSubscribe(): Promise<string | null> {
   const t = await token();
   if (!t) return 'Please sign in first (Me tab), then try again.';
+  if (!CHART_HELPER) return "Checkout isn't switched on yet. Please try again later.";
   try {
-    const r = await fetch(`${API_URL}/pro/checkout`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' });
+    // Our own branded checkout page: the server makes the subscription and hands us a client secret; the page
+    // (tools/chart-helper-worker.js → /pro/pay) collects the card with Stripe's Payment Element. Only the Stripe
+    // client secret and publishable key go to the page (both are client-safe) — never the sign-in token.
+    const r = await fetch(`${API_URL}/pro/intent`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.url) return d.detail || "Couldn't start checkout. Please try again.";
-    await Linking.openURL(d.url);
+    if (!r.ok || !d.client_secret || !d.publishable_key) return d.detail || "Couldn't start checkout. Please try again.";
+    const url = `${CHART_HELPER}/pro/pay#cs=${encodeURIComponent(d.client_secret)}&pk=${encodeURIComponent(d.publishable_key)}`;
+    await Linking.openURL(url);
     return null;
   } catch { return "Couldn't reach the server. Please try again."; }
 }

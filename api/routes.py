@@ -288,6 +288,20 @@ async def pro_checkout(request: Request):
         raise HTTPException(502, str(e))
 
 
+@router.post("/pro/intent")
+async def pro_intent(request: Request):
+    """Custom checkout: make the subscription and return a client secret for our own Payment Element page."""
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.intent(getattr(request.app.state, "pool", None), _tok(request))
+    except PermissionError as e:
+        raise HTTPException(401, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
 @router.post("/pro/portal")
 async def pro_portal(request: Request):
     """Stripe's own manage/cancel page (one-click cancel)."""

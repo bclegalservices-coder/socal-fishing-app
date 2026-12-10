@@ -312,6 +312,62 @@ export default {
         + `<div class=c><h1>${title}</h1><p>${msg}</p><a href="channelnav://">Open Channel Nav</a></div>`;
       return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
     }
+    // Dec 8: our OWN branded checkout page (Stripe's Payment Element lives inside it, so the card stays PCI-safe).
+    // The app opens this with #cs=<client_secret>&pk=<publishable_key> in the fragment (never sent to a server).
+    if (u.pathname === '/pro/pay') {
+      const payHtml = `<!doctype html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Channel Nav Pro</title>
+<script src="https://js.stripe.com/v3/"></script>
+<style>
+:root{--navy:#0F2E45;--navy2:#13405E;--cream:#F4EFE3;--ink:#1F2A1C;--muted:#5E6B57;--line:#E3DAC6;--green:#2F5D3A;--card:#FFFDF7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.bar{background:linear-gradient(180deg,var(--navy2),var(--navy));color:#fff;padding:16px 18px;display:flex;align-items:center;gap:10px}
+.bar .logo{width:28px;height:28px;border-radius:8px;background:#fff;color:var(--navy);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px}
+.bar .nm{font-size:16px;font-weight:800}
+.bar .sec{margin-left:auto;font-size:11px;opacity:.85}
+.wrap{max-width:460px;margin:0 auto;padding:18px 16px 40px}
+.order{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px}
+.order .r{display:flex;justify-content:space-between;align-items:center}
+.order .t{font-size:15px;font-weight:800}.order .p{font-size:15px;font-weight:800}
+.order .s{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.4}
+#pay-element{margin-bottom:16px;min-height:40px}
+.cta{width:100%;height:50px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+.cta:disabled{opacity:.6}
+#msg{color:#B2503F;font-size:13px;margin-top:10px;text-align:center;min-height:16px}
+.foot{text-align:center;font-size:11px;color:var(--muted);margin-top:14px;line-height:1.5}
+</style></head>
+<body>
+<div class="bar"><span class="logo">CN</span><span class="nm">Channel Nav</span><span class="sec">Secure checkout</span></div>
+<div class="wrap">
+  <div class="order"><div class="r"><span class="t">Channel Nav Pro</span><span class="p">$4.99/mo</span></div>
+    <div class="s">Live plane tracking for the SoCal bite — flag spotters, save them, get alerts. $4.99 due today, then monthly. Cancel anytime.</div></div>
+  <div id="pay-element"></div>
+  <button class="cta" id="submit">Start membership</button>
+  <div id="msg"></div>
+  <div class="foot">Powered by Stripe · cancel anytime in one tap from the app</div>
+</div>
+<script>
+(function(){
+  var params=new URLSearchParams(location.hash.slice(1));
+  var cs=params.get('cs'), pk=params.get('pk');
+  var msg=document.getElementById('msg'), btn=document.getElementById('submit');
+  if(!cs||!pk){ msg.textContent='This checkout link has expired — reopen it from the app.'; btn.disabled=true; return; }
+  var stripe=Stripe(pk);
+  var elements=stripe.elements({clientSecret:cs, appearance:{theme:'stripe', variables:{colorPrimary:'#2F5D3A', borderRadius:'10px', fontFamily:'-apple-system, system-ui, sans-serif'}}});
+  var pe=elements.create('payment',{layout:'tabs', wallets:{applePay:'auto', googlePay:'auto'}});
+  pe.mount('#pay-element');
+  btn.addEventListener('click', async function(){
+    btn.disabled=true; msg.textContent='';
+    var res=await stripe.confirmPayment({elements:elements, confirmParams:{return_url: location.origin+'/pro/done?ok=1'}});
+    if(res && res.error){ msg.textContent=(res.error && res.error.message) || 'Payment could not be completed.'; btn.disabled=false; }
+  });
+})();
+</script>
+</body></html>`;
+      return new Response(payHtml, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+    }
     if (u.pathname.startsWith('/radar/')) {
       const m = u.pathname.match(/^\/radar\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/);
       const t = Math.floor(Number(p.get('t')) / 300000) * 300000;
