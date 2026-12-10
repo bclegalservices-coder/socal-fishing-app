@@ -187,12 +187,19 @@ async def intent(pool, token: str) -> dict:
         "items[0][quantity]": "1",
         "payment_behavior": "default_incomplete",
         "payment_settings[save_default_payment_method]": "on_subscription",
-        "expand[]": "latest_invoice.payment_intent",
+        # Newer Stripe API versions put the client secret on the invoice's confirmation_secret;
+        # older ones put it on latest_invoice.payment_intent. Ask for both and use whichever comes back.
+        "expand[0]": "latest_invoice.confirmation_secret",
+        "expand[1]": "latest_invoice.payment_intent",
         "metadata[user_id]": uid,
     })
-    inv = sub.get("latest_invoice") or {}
-    pi = (inv.get("payment_intent") or {}) if isinstance(inv, dict) else {}
-    cs = pi.get("client_secret")
+    inv = sub.get("latest_invoice")
+    inv = inv if isinstance(inv, dict) else {}
+    conf = inv.get("confirmation_secret")
+    conf = conf if isinstance(conf, dict) else {}
+    pi = inv.get("payment_intent")
+    pi = pi if isinstance(pi, dict) else {}
+    cs = conf.get("client_secret") or pi.get("client_secret")
     if not cs:
         raise RuntimeError("Stripe didn't return a payment to confirm.")
     return {"client_secret": cs, "publishable_key": pub, "price_cents": PRICE_CENTS, "email": email}
