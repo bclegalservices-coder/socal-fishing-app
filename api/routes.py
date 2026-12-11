@@ -368,6 +368,18 @@ async def ad_event(request: Request, body: dict = Body(...)):
     return {"ok": True}
 
 
+@router.post("/bite/upload-url")
+async def bite_upload_url(request: Request, body: dict = Body(...)):
+    """SoCal Bite News: a short-lived R2 link so the app uploads a logo/photo/voice clip straight to storage."""
+    from features import bite as bite_mod
+    try:
+        return await bite_mod.upload_url(_tok(request), body.get("kind"), body.get("content_type"))
+    except PermissionError as e:
+        raise HTTPException(401, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @router.get("/offline/style.json")
 async def offline_style(tiles: list[str] | None = Query(None), t: str | None = None):
     """Tile list either as ?t=<base64url JSON list> (the app's form: no %-codes in the address, which crash the

@@ -22,6 +22,18 @@ class LocalStore:
     def url(self, key: str) -> str:
         return f"{self.public_base.rstrip('/')}/{key}"
 
+    def presign_put(self, key: str, content_type: str, expires: int = 600) -> str:
+        return self.url(key)  # dev stub: local uploads aren't wired
+
+    def delete_keys(self, keys: list[str]) -> int:
+        n = 0
+        for k in keys:
+            p = self.root / k
+            if p.exists():
+                p.unlink()
+                n += 1
+        return n
+
     def delete_prefix(self, prefix: str) -> int:
         import shutil
         p = self.root / prefix
@@ -87,6 +99,21 @@ class R2Store:
 
     def url(self, key: str) -> str:
         return f"{self.public_base.rstrip('/')}/{key}"
+
+    def presign_put(self, key: str, content_type: str, expires: int = 600) -> str:
+        """A short-lived link the app PUTs a file straight to (keeps R2 keys server-side)."""
+        return self.s3.generate_presigned_url(
+            "put_object",
+            Params={"Bucket": self.bucket, "Key": key, "ContentType": content_type},
+            ExpiresIn=expires,
+        )
+
+    def delete_keys(self, keys: list[str]) -> int:
+        """Delete specific objects by key (used by the Bite News daily cleanup). Returns count."""
+        keys = [k for k in keys if k]
+        for i in range(0, len(keys), 1000):
+            self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": [{"Key": k} for k in keys[i:i + 1000]], "Quiet": True})
+        return len(keys)
 
 
 _store = None

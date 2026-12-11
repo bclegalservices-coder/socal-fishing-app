@@ -195,7 +195,7 @@ async def tick(pool, fetch_planes, send) -> int:
         pro = set()
         if premium:
             pro = {r["user_id"] for r in await (await conn.execute(
-                "select user_id from subscriptions where tier = 'pro' and status = 'active' and (expires_at is null or expires_at > now())")).fetchall()}
+                "select user_id from subscriptions where tier = 'pro' and status in ('active','trialing','past_due') and (expires_at is null or expires_at > now())")).fetchall()}
         subs = [dict(s) for s in subs]
         blocked = blocked_sets([s for s in subs if s["kind"] == "plane_block"])
         now = datetime.now(timezone.utc)

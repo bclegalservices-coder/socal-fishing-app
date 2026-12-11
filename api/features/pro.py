@@ -225,6 +225,9 @@ async def portal(pool, token: str) -> dict:
 
 def _period_end(sub: dict) -> datetime | None:
     v = sub.get("current_period_end")
+    if not v:  # newer Stripe API versions moved this off the subscription onto each subscription item
+        items = (sub.get("items") or {}).get("data") or []
+        v = items[0].get("current_period_end") if items else None
     return datetime.fromtimestamp(int(v), timezone.utc) if v else None
 
 
@@ -333,12 +336,21 @@ async def admin_refund(pool, token: str, user_id: str, cancel: bool = True) -> d
         row = await _get_row(conn, user_id)
     if not row or not row.get("stripe_subscription_id"):
         raise LookupError("This member has no Stripe payment to refund.")
-    sub = await _stripe("GET", f"/subscriptions/{row['stripe_subscription_id']}?expand[]=latest_invoice")
+    sub = await _stripe("GET", f"/subscriptions/{row['stripe_subscription_id']}?expand[]=latest_invoice.payments")
     inv = sub.get("latest_invoice") or {}
-    pi = inv.get("payment_intent") if isinstance(inv, dict) else None
+    inv = inv if isinstance(inv, dict) else {}
+    pi = inv.get("payment_intent")  # older Stripe API versions put it here
+    if not pi:  # newer versions put the payment on the invoice's payments list
+        pays = (inv.get("payments") or {}).get("data") or []
+        pay = (pays[0].get("payment") if pays else {}) or {}
+        pi = pay.get("payment_intent") or pay.get("charge")
+    if isinstance(pi, dict):
+        pi = pi.get("id")
     refunded = None
     if pi:
-        rf = await _stripe("POST", "/refunds", {"payment_intent": pi})
+        # refund by charge id (ch_/py_) or by payment_intent, whichever we found
+        param = "charge" if (pi.startswith("ch_") or pi.startswith("py_")) else "payment_intent"
+        rf = await _stripe("POST", "/refunds", {param: pi})
         refunded = rf.get("amount")
     if cancel:
         await _stripe("DELETE", f"/subscriptions/{row['stripe_subscription_id']}")

@@ -18,7 +18,8 @@
         "UIBackgroundModes": [
           "location",
           "remote-notification"
-        ]
+        ],
+        "NSMicrophoneUsageDescription": "Record a short voice fish report to share with the SoCal fleet."
       },
       "buildNumber": "1",
       "config": {
@@ -109,6 +110,12 @@
             "image": "./assets/splash-icon.png",
             "backgroundColor": "#06182A"
           }
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record a short voice fish report to share with the SoCal fleet."
         }
       ]
     ],

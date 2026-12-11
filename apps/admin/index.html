@@ -130,13 +130,14 @@ async function signIn() {
   $('#ver').onclick = async () => { const { error } = await sb.auth.verifyOtp({ email: $('#em').value.trim(), token: $('#code').value.trim(), type: 'email' }); if (error) $('#msg').textContent = error.message; else location.reload(); };
 }
 
-const TABS = { Overview: overview, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Sponsors: sponsors, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
+const TABS = { Overview: overview, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Sponsors: sponsors, Captains: captains, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
 // Sections, grouped like a phone settings app. On a phone: a bottom tab bar (the four you use most + More);
 // on a computer: a left sidebar. Every number card on Overview is a button that opens the section behind it.
 const GROUPS = [
   ['Today', ['Overview', 'Moderation', 'Feedback & crashes']],
   ['People', ['Users', 'Audience', 'Engagement']],
   ['Sponsors & ads', ['Sponsors', 'Ads & reports', 'Media kit', 'Pro']],
+  ['Bite News', ['Captains']],
   ['Content', ['San Clemente', 'Spots', 'Categories', 'Announcements', 'Broadcast']],
   ['System', ['Settings', 'Data health', 'Audit log']],
 ];
@@ -160,6 +161,7 @@ const IC = {
   'Data health': '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   'Audit log': '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>',
   Pro: '<path d="M12 2l2.5 7H22l-6 4.5 2.3 7L12 16l-6.3 4.5L8 13.5 2 9h7.5z"/>',
+  Captains: '<circle cx="12" cy="5" r="2"/><path d="M12 7v13M5 13a7 7 0 0 0 14 0M3 13h2M19 13h2"/>',
   More: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 const icon = (t, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[t] || ''}</svg>`;
@@ -268,6 +270,38 @@ async function proMembers() {
 }
 
 
+
+// ---------- SoCal Bite News captains (Dec 10) ----------
+async function captains() {
+  const rows = must(await sb.rpc('admin_captains'));
+  const pill = (s) => ({
+    pending: '<span class="pill warn">Pending</span>',
+    approved: '<span class="pill" style="color:var(--ok);border-color:var(--ok)">Approved</span>',
+    banned: '<span class="pill bad">Banned</span>',
+  }[s] || esc(s));
+  const pend = rows.filter((c) => c.status === 'pending').length;
+  $('#main').innerHTML = `<h2>Bite News captains</h2>
+  <p class="muted">Approve a captain and they can post to SoCal Bite News from the app (caption + up to 5 photos, max 3/day). Ban to hide them and all their posts at once. Captains apply in the app → Bite News → “Become a captain”.</p>
+  ${pend ? `<div class="card warn"><b>${pend}</b> captain${pend > 1 ? 's' : ''} waiting for approval.</div>` : ''}
+  <div class="card"><table><tr><th>Boat</th><th>Captain</th><th>Status</th><th>Posts</th><th></th></tr>
+  ${rows.map((c) => `<tr>
+    <td><div style="display:flex;align-items:center;gap:10px">${c.logo_path ? `<img src="${esc(c.logo_path)}" alt="" style="width:40px;height:40px;border-radius:8px;object-fit:cover;background:#0C1B29">` : ''}<div><b>${esc(c.boat_name)}</b><div class="muted">${esc(c.home_port || '')}</div></div></div></td>
+    <td>${esc(c.captain_name || '—')}<div class="muted">${esc(c.email || '')}</div></td>
+    <td>${pill(c.status)}</td>
+    <td>${fmt(c.posts_total)}<div class="muted">${fmt(c.posts_today)} today</div></td>
+    <td style="text-align:right;white-space:nowrap">
+      ${c.status !== 'approved' ? `<button class="act primary" data-cap="${esc(c.id)}" data-st="approved">${c.status === 'banned' ? 'Un-ban' : 'Approve'}</button>` : ''}
+      ${c.status === 'pending' ? `<button class="act" data-cap="${esc(c.id)}" data-st="banned">Decline</button>` : ''}
+      ${c.status === 'approved' ? `<button class="act danger" data-cap="${esc(c.id)}" data-st="banned">Ban</button>` : ''}
+    </td></tr>`).join('') || '<tr><td colspan="5" class="muted">No captains yet. They apply from the app.</td></tr>'}
+  </table></div>`;
+  document.querySelectorAll('[data-cap]').forEach((b) => (b.onclick = async () => {
+    if (b.dataset.st === 'banned' && !confirm('Ban/decline this captain? Their posts are hidden immediately.')) return;
+    b.disabled = true;
+    try { must(await sb.rpc('captain_set_status', { captain: b.dataset.cap, new_status: b.dataset.st })); captains(); }
+    catch (e) { alert(e.message || e); b.disabled = false; }
+  }));
+}
 
 // ---------- shared: numbers & charts ----------
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString());

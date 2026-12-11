@@ -1,21 +1,22 @@
-// Six items: Map · Weather · Spots · Crew · Community · More. "Me" lives inside More now (components/MoreMenu.tsx),
-// which also holds Spotter planes + Hoop netting so buddies can find them (Crew added Oct 27; More added Dec 8).
+// Six items: Map · Weather · Spots · Crew · Bite News · More. "Me" and "Community" live inside More now
+// (components/MoreMenu.tsx), which also holds Spotter planes + Hoop netting (Crew Oct 27; More Dec 8;
+// Bite News took Community's spot Dec 10 since it's the headline feature).
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, makeStyles } from '../theme';
 
-export type Tab = 'map' | 'weather' | 'spots' | 'crew' | 'community' | 'me';
-// The five screen-switching tabs. "me" is reached through the More button, not listed here.
+export type Tab = 'map' | 'weather' | 'spots' | 'crew' | 'bite' | 'community' | 'me';
+// The five screen-switching tabs. "me" and "community" are reached through the More button, not listed here.
 const TABS: { key: Tab; label: string; icon: string; iconOn: string }[] = [
   { key: 'map', label: 'Map', icon: 'map-outline', iconOn: 'map' },
   { key: 'weather', label: 'Weather', icon: 'partly-sunny-outline', iconOn: 'partly-sunny' },
   { key: 'spots', label: 'Spots', icon: 'location-outline', iconOn: 'location' },
   { key: 'crew', label: 'Crew', icon: 'boat-outline', iconOn: 'boat' },
-  { key: 'community', label: 'Community', icon: 'chatbubbles-outline', iconOn: 'chatbubbles' },
+  { key: 'bite', label: 'Bite News', icon: 'fish-outline', iconOn: 'fish' },
 ];
 
-export function TabBar({ tab, setTab, onMore, moreActive, badges = {}, badgeColors = {} }: { tab: Tab; setTab: (t: Tab) => void; onMore: () => void; moreActive?: boolean; badges?: Partial<Record<Tab, boolean>>; badgeColors?: Partial<Record<Tab, string>> }) {
+export function TabBar({ tab, setTab, onMore, moreActive, badges = {}, badgeColors = {}, moreBadge, moreBadgeColor }: { tab: Tab; setTab: (t: Tab) => void; onMore: () => void; moreActive?: boolean; badges?: Partial<Record<Tab, boolean>>; badgeColors?: Partial<Record<Tab, string>>; moreBadge?: boolean; moreBadgeColor?: string }) {
   const st = useSt();
   const insets = useSafeAreaInsets();
   return (
@@ -33,11 +34,13 @@ export function TabBar({ tab, setTab, onMore, moreActive, badges = {}, badgeColo
           </Pressable>
         );
       })}
-      {/* More: opens the menu with Spotter planes, Hoop netting and Me. Lit when the menu is open or Me is showing. */}
+      {/* More: opens the menu with Spotter planes, Hoop netting, Community and Me. Lit when the menu is open or
+          one of its screens is showing. A dot appears when the forum has unseen posts (Community lives here now). */}
       <Pressable key="more" style={st.item} onPress={onMore} accessibilityRole="button" accessibilityLabel="More" accessibilityState={{ selected: !!moreActive }}>
         <View style={[st.indicator, moreActive && { backgroundColor: colors.accent }]} />
         <View>
           <Ionicons name={(moreActive ? 'ellipsis-horizontal-circle' : 'ellipsis-horizontal-circle-outline') as any} size={24} color={moreActive ? colors.accent : colors.muted} />
+          {moreBadge ? <View style={[st.badge, moreBadgeColor ? { backgroundColor: moreBadgeColor, width: 11, height: 11, borderRadius: 6 } : null]} /> : null}
         </View>
         <Text style={[st.label, moreActive && { color: colors.accent }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>More</Text>
       </Pressable>

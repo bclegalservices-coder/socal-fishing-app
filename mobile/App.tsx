@@ -24,6 +24,7 @@ import { MapScreen, type PickRequest } from './src/screens/MapScreen';
 import { SpotsScreen } from './src/screens/SpotsScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { CommunityScreen } from './src/screens/CommunityScreen';
+import { BiteNewsScreen } from './src/screens/BiteNewsScreen';
 import { CrewScreen } from './src/screens/CrewScreen';
 import { WeatherScreen, type WeatherPlace } from './src/screens/WeatherScreen';
 import { setupGroupNotifications } from './src/community/groupPush';
@@ -142,16 +143,19 @@ function AppInner() {
           {wxMounted ? <View style={[StyleSheet.absoluteFill, tab !== 'weather' && st.gone]} pointerEvents={tab === 'weather' ? 'auto' : 'none'}><ErrorBoundary resetKey={tab}><WeatherScreen at={weatherAt} mySpots={mySpots} /></ErrorBoundary></View> : null}
           {tab === 'spots' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><SpotsScreen mySpots={mySpots} onPick={(p) => { setPick(p); setTab('map'); }} onImported={() => setReloadKey((k) => k + 1)} /></ErrorBoundary></View> : null}
           {tab === 'crew' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><CrewScreen groupNav={groupNav} openGroup={openGroup} /></ErrorBoundary></View> : null}
+          {tab === 'bite' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><BiteNewsScreen /></ErrorBoundary></View> : null}
           {tab === 'community' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><CommunityScreen onShowOnMap={showOnMap} /></ErrorBoundary></View> : null}
           {tab === 'me' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><ProfileScreen onShowOnMap={showOnMap} onOpenSpots={() => goTab('spots')} spotCount={mySpots.length} /></ErrorBoundary></View> : null}
         </View>
-        <TabBar tab={tab} setTab={goTab} onMore={() => setMoreOpen(true)} moreActive={tab === 'me' || moreOpen} badges={{ community: forumNew }} badgeColors={{ community: '#1FD15A' }} />
+        <TabBar tab={tab} setTab={goTab} onMore={() => setMoreOpen(true)} moreActive={tab === 'me' || tab === 'community' || moreOpen} moreBadge={forumNew} moreBadgeColor="#1FD15A" />
         {moreOpen ? (
           <MoreMenu
             onClose={() => setMoreOpen(false)}
             onSpotter={() => { setPick({ kind: 'action', spotter: true }); setMoreOpen(false); goTab('map'); track('more_spotter'); }}
             onHoop={() => { setPick({ kind: 'action', hoop: true }); setMoreOpen(false); goTab('map'); track('more_hoop'); }}
+            onCommunity={() => { setMoreOpen(false); goTab('community'); }}
             onMe={() => { setMoreOpen(false); goTab('me'); }}
+            communityBadge={forumNew}
           />
         ) : null}
         <SafetyNotice onAccepted={() => setLegalOk(true)} />
