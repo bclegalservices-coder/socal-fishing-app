@@ -217,17 +217,27 @@ async def tick(pool, fetch_planes, send) -> int:
                 msgs.append({"to": t, "title": title, "body": text, "sound": "default",
                              "data": {"type": s["kind"], "lat": p["lat"], "lon": p["lon"], "hex": p["hex"], "label": label}})
     if msgs:
-        await send(msgs)
+        dead = (await send(msgs)) or []
+        if dead:  # drop tokens for apps that were uninstalled, so we stop pushing to nothing
+            async with pool.connection() as conn:
+                await conn.execute("delete from push_tokens where token = any(%s)", (list(set(dead)),))
     return len(todo)
 
 
-async def _send_expo(msgs: list[dict]):
+async def _send_expo(msgs: list[dict]) -> list[str]:
+    """Send the push messages. Returns the tokens Expo reports as dead (DeviceNotRegistered) so the caller can prune them."""
     from core.http import client
+    dead: list[str] = []
     for i in range(0, len(msgs), 100):
+        batch = msgs[i:i + 100]
         try:
-            await client().post(EXPO, json=msgs[i:i + 100], headers={"Accept": "application/json"})
+            resp = await client().post(EXPO, json=batch, headers={"Accept": "application/json"})
+            for j, tk in enumerate((resp.json() or {}).get("data") or []):
+                if isinstance(tk, dict) and tk.get("status") == "error" and (tk.get("details") or {}).get("error") == "DeviceNotRegistered" and j < len(batch):
+                    dead.append(batch[j]["to"])
         except Exception as e:
             print("spotter push failed", type(e).__name__)
+    return dead
 
 
 async def loop(pool):

@@ -1,8 +1,9 @@
 """Channel Nav Pro — the $4.99/month spotter-plane subscription (Nov 22).
 
 10-day free trial, no card: a new member gets Pro free for 10 days; at day 10 the spotter feature locks until they
-subscribe. Subscribing goes through Stripe Checkout (a web page, opened in the browser), renews monthly until they
-cancel, and they cancel in one click on Stripe's own "manage subscription" page. You can comp friends from the admin.
+subscribe. Subscribing goes through our own branded checkout page (Stripe's Payment Element, opened in the browser),
+renews monthly until they cancel, and they cancel in one click on Stripe's "manage subscription" page. You can comp
+friends from the admin.
 
 Env vars (Render): STRIPE_SECRET_KEY, PRO_WEBHOOK_SECRET (the signing secret of the /pro/webhook Stripe endpoint),
 SUPABASE_URL, SUPABASE_ANON_KEY. Optional: STRIPE_PRO_PRICE_ID (a $4.99/mo recurring Price; if unset we price it
@@ -180,6 +181,10 @@ async def intent(pool, token: str) -> dict:
         if row is None:
             await conn.execute("insert into subscriptions (user_id, tier, status, email, updated_at) values (%s,'pro','inactive',%s,now()) on conflict (user_id) do nothing", (uid, email))
             row = await _get_row(conn, uid)
+        # Don't let an already-paying member start a second subscription (avoids a double charge).
+        # Free-trial members (no stripe_subscription_id yet) are fine — they're meant to subscribe.
+        if row and row.get("stripe_subscription_id") and row.get("status") in ("active", "trialing", "past_due"):
+            raise PermissionError("You're already a Channel Nav Pro member.")
         customer = await _ensure_customer(conn, row, uid, email)
     sub = await _stripe("POST", "/subscriptions", {
         "customer": customer,

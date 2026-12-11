@@ -91,7 +91,7 @@ export function usePro(): ProState {
   return state;
 }
 
-/** Open Stripe's hosted page to subscribe ($4.99/month). Returns an error message, or null on success. */
+/** Open our own branded checkout page (Stripe Payment Element) to subscribe ($4.99/month). Returns an error message, or null on success. */
 export async function startSubscribe(): Promise<string | null> {
   const t = await token();
   if (!t) return 'Please sign in first (Me tab), then try again.';
