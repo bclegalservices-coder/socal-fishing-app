@@ -32,12 +32,12 @@ export const CHART_SETTINGS_AVAILABLE = CHART_HELPER.startsWith('https://');
 export function noaaChartTiles(show: Record<ChartDetail, boolean> & { lightCircles?: boolean; simpleSymbols?: boolean; look?: 'clean' | 'standard' | 'full' }, night = false, helperOff = false): string {
   const details = (Object.keys(CHART_DETAIL_LAYER) as ChartDetail[]).filter((k) => show[k]).map((k) => CHART_DETAIL_LAYER[k]);
   if (CHART_SETTINGS_AVAILABLE && !helperOff) {
-    // Oct 29 v2: NO group 2 here. Group 2 ("depths") is what paints NOAA's pale water fill; without it the water is
-    // clear and the map's own baby-blue background shows through. Depth numbers + lines come back on top from
-    // noaaDepthTiles() (group 2 drawn without its fill).
-    const ids = [0, 1, ...details].sort((a, b) => a - b);
+    // Dec 11: group 2 ("depths") INCLUDED so NOAA paints its own water + harbor fill — the chart becomes a complete,
+    // opaque base (land, water, harbors, soundings, to full zoom) instead of see-through water over a flat background.
+    // This stops land / islands / harbors from falling through to a flat color. Seafloor relief still draws on top.
+    const ids = [0, 1, 2, ...details].sort((a, b) => a - b);
     // ls = light sectors (1 off, 2 on) · cs = color scheme (0 day, 2 night) · ps = symbols (1 simple, 2 paper)
-    return `${CHART_HELPER}/chart?bbox={bbox-epsg-3857}&layers=${ids.join(',')}&ls=${show.lightCircles ? 2 : 1}&cs=${night ? 2 : 0}&ps=${show.simpleSymbols ? 1 : 2}&look=${show.look ?? 'standard'}&hd=1&v=w2`;
+    return `${CHART_HELPER}/chart?bbox={bbox-epsg-3857}&layers=${ids.join(',')}&ls=${show.lightCircles ? 2 : 1}&cs=${night ? 2 : 0}&ps=${show.simpleSymbols ? 1 : 2}&look=${show.look ?? 'standard'}&hd=1&v=w3`;
   }
   return `${NOAA_CHART_TILES}&layers=show:${[0, 1, 2, ...details].sort((a, b) => a - b).join(',')}`;
 }
@@ -82,10 +82,7 @@ export const LABEL_FONT = ['Open Sans Semibold'];   // below this, USGS tiles ar
 // Served through the chart helper: the relief color setting is JSON, which would put %-codes in the address.
 export const RELIEF_TILES = `${(process.env.EXPO_PUBLIC_CHART_HELPER ?? '').replace(/\/$/, '')}/relief?bbox={bbox-epsg-3857}`;
 export const RELIEF_ATTRIBUTION = 'NOAA NCEI bathymetry';
-// Cap live NOAA chart renders at z16; past that the map reuses (overzooms) the last good chart image instead of
-// firing a storm of on-demand render requests at NOAA's MaritimeChartService, which throttles them and leaves voids.
-// Raise toward 17–18 for sharper close-in detail if the dropouts don't come back.
-export const NOAA_CHART_MAXZOOM = 16;
+export const NOAA_CHART_MAXZOOM = 18;
 
 export const CHART_ATTRIBUTION = 'NOAA Office of Coast Survey · Not for navigation';
 
