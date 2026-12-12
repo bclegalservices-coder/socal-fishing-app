@@ -97,6 +97,8 @@ async def me(pool, token: str) -> dict:
         raise PermissionError("Please sign in again.")
     uid, email = user["id"], user.get("email")
     async with pool.connection() as conn:
+        if await _is_admin(conn, uid):                    # the owner and any admin always have full Pro — never paywalled
+            return entitlement({"tier": "pro", "status": "active", "comp": True})
         row = await _get_row(conn, uid)
         if row is None:                                   # brand-new member: start the free trial
             ends = _now() + timedelta(days=TRIAL_DAYS)
