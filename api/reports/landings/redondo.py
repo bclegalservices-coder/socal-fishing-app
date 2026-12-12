@@ -13,7 +13,7 @@ class RedondoBeachSportfishing(TeckTemplateAdapter):
     region = "LA / South Bay"
     port = "Redondo Beach"
     website = "https://www.redondosportfishing.com"
-    report_url = "https://www.redondosportfishing.com/fish-count"
+    report_url = "https://www.socalfishreports.com/landings/redondo_beach_sportfishing.php"
     booking_url = "https://www.redondosportfishing.com/"
     phone = "(310) 372-2111"
     address = "233 N Harbor Dr, Redondo Beach, CA 90277"

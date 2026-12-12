@@ -13,7 +13,7 @@ class NewportLanding(TeckTemplateAdapter):
     region = "Orange County"
     port = "Newport Beach"
     website = "https://newportlanding.com"
-    report_url = "https://newportlanding.com/fish-count/"
+    report_url = "https://www.socalfishreports.com/landings/newport_landing.php"
     booking_url = "https://newportlanding.com/sportfishing/"
     phone = "(949) 675-0550"
     address = "309 Palm St, Newport Beach, CA 92661"

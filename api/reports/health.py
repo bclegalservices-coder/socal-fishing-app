@@ -23,18 +23,26 @@ EXPO = "https://exp.host/--/api/v2/push/send"
 
 
 def evaluate(results: list[dict]) -> dict:
-    """results: [{adapter, count, error, days_stale}]. Returns grouped problem lists."""
+    """results: [{adapter, count, error, days_stale}]. Returns grouped problem lists.
+
+    A landing that is still needs_tuning NEVER counts as a hard problem — whether it errors or
+    returns nothing, it's just "still to wire up", so the Action stays green (no email spam) while
+    you confirm URLs. Only a CONFIRMED landing (needs_tuning = False) can error/stale into a hard
+    problem that turns the Action red and emails you."""
     errors, stale, pending, ok = [], [], [], []
     for r in results:
         a = r["adapter"]
-        if r["error"]:
+        working = (not r["error"]) and r["count"] > 0
+        if working:
+            ok.append(r)            # pulling data — counts even while still needs_tuning
+        elif a.needs_tuning:
+            pending.append(r)       # not confirmed yet → never alarm
+        elif r["error"]:
             errors.append(r)
-        elif r["count"] == 0 and a.needs_tuning:
-            pending.append(r)
-        elif r["count"] == 0 and (r["days_stale"] is None or r["days_stale"] >= STALE_DAYS):
+        elif r["days_stale"] is None or r["days_stale"] >= STALE_DAYS:
             stale.append(r)
         else:
-            ok.append(r)
+            ok.append(r)            # recently had data, just nothing new today
     return {"errors": errors, "stale": stale, "pending": pending, "ok": ok,
             "hard": errors + stale}
 

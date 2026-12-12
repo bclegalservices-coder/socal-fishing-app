@@ -35,9 +35,9 @@ select l.slug, l.name, l.region, l.port, l.phone, l.website, l.booking_url, l.bo
        lr.boat, lr.trip_type, lr.anglers, lr.species, lr.raw_text, lr.audio_url, lr.report_date
 from landing_reports lr
 join landings l on l.id = lr.landing_id
-where l.active and lr.report_date >= (current_date - 3)
+where l.active and lr.report_date >= (current_date - 1)
   and lr.report_date = (select max(x.report_date) from landing_reports x
-                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - 3))
+                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - 1))
 """
 
 
@@ -107,9 +107,9 @@ async def by_boat(pool) -> dict:
                 select lower(lr.boat) boat_key, lr.boat, lr.trip_type, lr.anglers, lr.species, lr.report_date,
                        l.slug landing_slug, l.name landing_name, l.booking_url, l.phone
                 from landing_reports lr join landings l on l.id = lr.landing_id
-                where l.active and lr.report_date >= (current_date - 2)
+                where l.active and lr.report_date >= (current_date - 1)
                   and lr.report_date = (select max(x.report_date) from landing_reports x
-                                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - 2))
+                                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - 1))
             """)).fetchall()
         grouped: dict[str, list] = {}
         for r in rows:

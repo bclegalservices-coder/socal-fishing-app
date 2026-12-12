@@ -37,7 +37,10 @@ def ensure_landings(db, adapters: list[BaseAdapter]) -> dict[str, str]:
 
 
 def save_reports(db, landing_id: str, reports: list[LandingReport]) -> int:
-    """Upsert a landing's reports. One row per boat/trip/day — re-running the job just refreshes."""
+    """Replace a landing's rows for each day it reported, then insert — so a re-run is authoritative
+    (stale boats from an earlier, buggy scrape are cleared instead of piling up)."""
+    for d in {r.report_date for r in reports}:
+        db.execute("delete from landing_reports where landing_id = %s and report_date = %s", (landing_id, d))
     n = 0
     for r in reports:
         db.execute(

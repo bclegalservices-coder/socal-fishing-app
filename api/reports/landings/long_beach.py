@@ -12,9 +12,9 @@ class LongBeachSportfishing(TeckTemplateAdapter):
     name = "Long Beach Sportfishing"
     region = "LA / South Bay"
     port = "Long Beach"
-    website = "https://www.longbeachsportfishing.com"
-    report_url = "https://www.longbeachsportfishing.com/fish-count"
-    booking_url = "https://www.longbeachsportfishing.com/"
+    website = "https://www.longbeachsportfishing.org"
+    report_url = "https://www.socalfishreports.com/landings/long_beach_sportfishing.php"
+    booking_url = "https://www.longbeachsportfishing.org/"
     phone = "(562) 432-8993"
     address = "555 Pico Ave, Long Beach, CA 90802"
     display_order = 32

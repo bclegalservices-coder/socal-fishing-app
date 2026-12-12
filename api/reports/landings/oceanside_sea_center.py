@@ -13,7 +13,7 @@ class OceansideSeaCenter(TeckTemplateAdapter):
     region = "San Diego"
     port = "Oceanside"
     website = "https://www.oceansideseacenter.com"
-    report_url = "https://www.oceansideseacenter.com/fish-counts"
+    report_url = "https://www.sandiegofishreports.com/landings/oceanside-sea-center.php"
     booking_url = "https://www.oceansideseacenter.com/"
     phone = "(760) 450-0403"
     address = "315 Harbor Dr S, Oceanside, CA 92054"

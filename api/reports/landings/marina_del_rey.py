@@ -13,7 +13,7 @@ class MarinaDelReySportfishing(TeckTemplateAdapter):
     region = "LA / South Bay"
     port = "Marina del Rey"
     website = "https://www.marinadelreysportfishing.com"
-    report_url = "https://www.marinadelreysportfishing.com/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/marina_del_rey_sportfishing.php"
     booking_url = "https://www.marinadelreysportfishing.com/"
     phone = "(310) 822-3625"
     address = "13759 Fiji Way, Marina del Rey, CA 90292"

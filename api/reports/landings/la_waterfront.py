@@ -13,7 +13,7 @@ class LAWaterfrontSportfishing(TeckTemplateAdapter):
     region = "LA / South Bay"
     port = "San Pedro"
     website = "https://www.lawaterfrontsportfishing.com"
-    report_url = "https://www.lawaterfrontsportfishing.com/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/la_waterfront_cruises_&_sportfishing.php"
     booking_url = "https://www.lawaterfrontsportfishing.com/"
     phone = "(310) 547-9916"
     address = "1150 Nagoya Way, Berth 79, San Pedro, CA 90731"

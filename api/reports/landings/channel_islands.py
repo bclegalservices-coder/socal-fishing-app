@@ -13,7 +13,7 @@ class ChannelIslandsSportfishing(TeckTemplateAdapter):
     region = "Ventura / Oxnard"
     port = "Oxnard"
     website = "https://www.channelislandssportfishing.com"
-    report_url = "https://www.channelislandssportfishing.com/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/channel_islands_sportfishing.php"
     booking_url = "https://www.channelislandssportfishing.com/"
     phone = "(805) 382-1612"
     address = "4151 S Victoria Ave, Oxnard, CA 93035"

@@ -13,7 +13,7 @@ class VirgsLanding(TeckTemplateAdapter):
     region = "Santa Barbara / Central"
     port = "Morro Bay"
     website = "https://www.virgs.com"
-    report_url = "https://www.virgs.com/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/virgs_landing.php"
     booking_url = "https://www.virgs.com/"
     phone = "(805) 772-1222"
     address = "1215 Embarcadero, Morro Bay, CA 93442"

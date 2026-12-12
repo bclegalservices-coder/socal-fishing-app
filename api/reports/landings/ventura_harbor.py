@@ -13,7 +13,7 @@ class VenturaHarborSportfishing(TeckTemplateAdapter):
     region = "Ventura / Oxnard"
     port = "Ventura"
     website = "https://www.venturaharborsportfishing.com"
-    report_url = "https://www.venturaharborsportfishing.com/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/ventura_harbor_sportfishing_llc.php"
     booking_url = "https://www.venturaharborsportfishing.com/"
     phone = "(805) 676-3474"
     address = "1500 Anchors Way, Ventura, CA 93001"

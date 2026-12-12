@@ -13,7 +13,7 @@ class SeaforthSportfishing(TeckTemplateAdapter):
     region = "San Diego"
     port = "San Diego"
     website = "https://seaforthlanding.com"
-    report_url = "https://seaforthlanding.com/fish-counts/"
+    report_url = "https://www.sandiegofishreports.com/landings/seaforth_sportfishing.php"
     booking_url = "https://seaforthlanding.com/"
     phone = "(619) 224-3383"
     address = "1717 Quivira Rd, San Diego, CA 92109"

@@ -146,6 +146,10 @@ def rows_from_html(html: str, slug: str, source_url: str, default_date: date | N
                 source_url=source_url,
                 audio_url=audio_url,
             ))
+        # Landing pages list many days of tables. Take ONLY the first fish-count table (the current
+        # day) so counts never stack across days — history still accrues in the DB, one day per run.
+        if out:
+            break
     return out
 
 

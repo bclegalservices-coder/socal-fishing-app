@@ -13,7 +13,7 @@ class TwentySecondStreetLanding(TeckTemplateAdapter):
     region = "LA / South Bay"
     port = "San Pedro"
     website = "https://www.22ndstreet.com"
-    report_url = "https://www.22ndstreet.com/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/22nd_street_landing.php"
     booking_url = "https://www.22ndstreet.com/"
     phone = "(310) 832-8304"
     address = "141 W 22nd St, San Pedro, CA 90731"

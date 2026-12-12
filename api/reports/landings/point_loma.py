@@ -13,7 +13,7 @@ class PointLomaSportfishing(TeckTemplateAdapter):
     region = "San Diego"
     port = "San Diego"
     website = "https://www.pointlomasportfishing.com"
-    report_url = "https://www.pointlomasportfishing.com/fish-counts/"
+    report_url = "https://www.sandiegofishreports.com/landings/point_loma_sportfishing.php"
     booking_url = "https://www.pointlomasportfishing.com/"
     phone = "(619) 223-1627"
     address = "1403 Scott St, San Diego, CA 92106"

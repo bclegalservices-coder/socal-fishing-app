@@ -3,9 +3,10 @@
 // News post when that boat's captain has joined. Kept deliberately separate from Bite News; the two
 // bridge on the boat (the "Captain's report" chip here, the dock-count strip over there).
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, makeStyles } from '../theme';
-import { ScreenHeader, Card, Note, Btn, SmallBtn, IconButton, SectionLabel, ListGroup, ListRow } from '../components/ui';
+import { ScreenHeader, Card, Note, Btn, SmallBtn, IconButton } from '../components/ui';
 import { ageText } from '../api';
 import { track } from '../analytics';
 import { landingsList, landingDetail, speciesText, withUtm, type LandingSummary, type LandingDetail } from '../reports/reportsApi';
@@ -108,16 +109,29 @@ export function FishReportsScreen({ openSlug, onOpenCaptain }: { openSlug?: { sl
           {cached && savedAt ? <Note>Showing saved counts · {ageText(new Date(savedAt).toISOString())}</Note> : null}
           {groups.length === 0 ? <Card><Note>No landings yet. Counts show up here once the daily report job has run.</Note></Card> : null}
           {groups.map((g) => (
-            <View key={g.region} style={{ marginBottom: 6 }}>
-              <SectionLabel>{g.region}</SectionLabel>
-              <ListGroup>
-                {g.items.map((l, i) => (
-                  <ListRow key={l.slug} icon="boat-outline" title={l.name}
-                    subtitle={l.summary || 'No boats in yet today'}
-                    value={l.boats ? `${l.boats} ${l.boats === 1 ? 'boat' : 'boats'}` : undefined}
-                    onPress={() => open(l.slug)} last={i === g.items.length - 1} />
-                ))}
-              </ListGroup>
+            <View key={g.region} style={{ marginBottom: 8 }}>
+              <Text style={st.region}>{g.region}</Text>
+              {g.items.map((l) => {
+                const has = l.boats > 0;
+                return (
+                  <Pressable key={l.slug} onPress={() => open(l.slug)}
+                    style={({ pressed }) => [st.card, pressed && st.cardPressed]}>
+                    <View style={[st.tile, has && st.tileHot]}>
+                      <Ionicons name="boat" size={20} color={has ? colors.accent : colors.faint} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={st.name} numberOfLines={1}>{l.name}</Text>
+                      <Text style={has ? st.summary : st.empty} numberOfLines={2}>
+                        {l.summary || 'No boats in yet today'}
+                      </Text>
+                    </View>
+                    {has ? (
+                      <View style={st.pill}><Text style={st.pillT}>{l.boats} {l.boats === 1 ? 'boat' : 'boats'}</Text></View>
+                    ) : null}
+                    <Ionicons name="chevron-forward" size={18} color={colors.faint} />
+                  </Pressable>
+                );
+              })}
             </View>
           ))}
         </ScrollView>
@@ -130,6 +144,16 @@ const useSt = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pad: { padding: 12, paddingBottom: 28, gap: 12 },
+  region: { color: colors.muted, fontSize: 12.5, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', marginBottom: 8, marginTop: 4 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.panelSolid, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 12, marginBottom: 8 },
+  cardPressed: { opacity: 0.6 },
+  tile: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  tileHot: { backgroundColor: colors.infoBg },
+  name: { color: colors.text, fontSize: 15.5, fontWeight: '800' },
+  summary: { color: colors.muted, fontSize: 12.5, lineHeight: 17, marginTop: 2 },
+  empty: { color: colors.faint, fontSize: 12.5, marginTop: 2 },
+  pill: { backgroundColor: colors.infoBg, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  pillT: { color: colors.accent, fontSize: 11.5, fontWeight: '800' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   boatHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   boatName: { color: colors.text, fontSize: 15, fontWeight: '800', flexShrink: 1 },

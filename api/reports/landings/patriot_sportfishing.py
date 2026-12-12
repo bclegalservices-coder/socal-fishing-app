@@ -13,7 +13,7 @@ class PatriotSportfishing(TeckTemplateAdapter):
     region = "Santa Barbara / Central"
     port = "Avila Beach"
     website = "https://www.patriotsportfishing.com"
-    report_url = "https://www.patriotsportfishing.com/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/patriot_sportfishing.php"
     booking_url = "https://www.patriotsportfishing.com/"
     phone = "(805) 595-7200"
     address = "Port San Luis Pier 3, Avila Beach, CA 93424"

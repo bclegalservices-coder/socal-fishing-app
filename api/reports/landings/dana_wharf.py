@@ -13,7 +13,7 @@ class DanaWharfSportfishing(TeckTemplateAdapter):
     region = "Orange County"
     port = "Dana Point"
     website = "https://danawharf.com"
-    report_url = "https://danawharf.com/fish-counts/"
+    report_url = "https://www.socalfishreports.com/landings/dana_wharf_sportfishing.php"
     booking_url = "https://danawharf.com/sportfishing/"
     phone = "(949) 496-5794"
     address = "34675 Golden Lantern, Dana Point, CA 92629"

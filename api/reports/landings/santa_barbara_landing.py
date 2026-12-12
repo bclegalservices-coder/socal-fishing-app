@@ -13,7 +13,7 @@ class SantaBarbaraLanding(TeckTemplateAdapter):
     region = "Santa Barbara / Central"
     port = "Santa Barbara"
     website = "https://www.sealanding.net"
-    report_url = "https://www.sealanding.net/fish-counts"
+    report_url = "https://www.socalfishreports.com/landings/santa_barbara_landing.php"
     booking_url = "https://www.sealanding.net/"
     phone = "(805) 963-3564"
     address = "301 W Cabrillo Blvd, Santa Barbara, CA 93101"
