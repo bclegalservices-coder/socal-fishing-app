@@ -14,7 +14,7 @@ class DanaWharfSportfishing(TeckTemplateAdapter):
     port = "Dana Point"
     website = "https://danawharf.com"
     report_url = "https://www.socalfishreports.com/landings/dana_wharf_sportfishing.php"
-    booking_url = "https://www.fishingreservations.com/schedule.php?site=scfr"
+    booking_url = "https://danawharf.com/fishing-trips/"
     phone = "(949) 496-5794"
     address = "34675 Golden Lantern, Dana Point, CA 92629"
     display_order = 20
