@@ -105,7 +105,7 @@ function chartUrl(p, blue = ({ '1': 1, '2': 2 })[p.get('wb')] || 0) {
 // The chart is asked for as an 8-bit (palette) PNG, so the repaint only touches the color list (a few hundred bytes) —
 // no pixels are decoded, which keeps the helper well inside Cloudflare's free CPU limit. Anything unexpected → the
 // picture is sent unchanged.
-const VERSION = '2026-11-23a';
+const VERSION = '2026-12-11a-swr';
 const WATER_TARGET = [170, 218, 255];            // #AADAFF — every normal water blue becomes exactly this
 const WATER_SHADE_FROM = 190;                     // NOAA blues darker than this (the very shallow strip) stay a bit darker
 function isWater(r, g, b) { return b - r >= 18 && b >= g - 6 && r >= 70 && b >= 160; }
@@ -148,6 +148,19 @@ function recolorPng(buf, stats = {}) {
     off += 12 + len;
   }
   return buf;
+}
+
+// Background refresh for stale-while-revalidate: redraw a tile from NOAA and overwrite the R2 copy. Runs AFTER the
+// stale copy has already been sent, so the angler never waits on it; if NOAA fails here, the old copy simply stays.
+async function refreshTile(draw, key, r2) {
+  try {
+    const res = await draw();
+    if (res.status === 200) {
+      const bytes = await res.arrayBuffer();
+      const type = res.headers.get('content-type') || 'image/png';
+      await r2.put(key, bytes, { httpMetadata: { contentType: type } });
+    }
+  } catch (e) { /* keep the stale copy in place */ }
 }
 
 function reliefUrl(p) {
@@ -415,22 +428,31 @@ body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system
     // so the next angler gets it in a fraction of a second instead of waiting 1–4 s on NOAA. No bucket bound = works as before.
     const key = `v2${u.pathname}?${[...p.entries()].sort().map(([k, v]) => `${k}=${v}`).join('&')}`;
     const r2 = env && env.TILES;
+    const draw = () => u.pathname === '/chart'
+      ? tile(chartUrl(p), p.get('wb') ? chartUrl(p, 0) : null, p.get('wc') === '1')
+      : tile(reliefUrl(p));
+    const FRESH_MS = 30 * 86400e3;
     if (r2) {
+      // Stale-while-revalidate: any square NOAA has EVER drawn is served from R2. Fresh (<30 days) → serve as-is.
+      // Stale (>=30 days) → serve the old copy instantly AND refresh it in the background, so a slow or erroring
+      // NOAA never again leaves the angler staring at a blank square (the old "void" bug).
       try {
         const hit = await r2.get(key);
-        if (hit && Date.now() - hit.uploaded.getTime() < 30 * 86400e3) {
-          return new Response(hit.body, { headers: { 'content-type': hit.httpMetadata?.contentType || 'image/png', 'cache-control': 'public, max-age=604800',
-            'access-control-allow-origin': '*', 'x-channelnav-cache': 'hit' } });
+        if (hit) {
+          const fresh = Date.now() - hit.uploaded.getTime() < FRESH_MS;
+          const type = hit.httpMetadata?.contentType || 'image/png';
+          if (!fresh && ctx) ctx.waitUntil(refreshTile(draw, key, r2));
+          return new Response(hit.body, { headers: { 'content-type': type, 'cache-control': 'public, max-age=604800',
+            'access-control-allow-origin': '*', 'x-channelnav-cache': fresh ? 'hit' : 'stale' } });
         }
       } catch (e) { /* bucket trouble: just draw it */ }
     }
-    const res = u.pathname === '/chart'
-      ? await tile(chartUrl(p), p.get('wb') ? chartUrl(p, 0) : null, p.get('wc') === '1')
-      : await tile(reliefUrl(p));
-    if (!r2 || res.status !== 200) return res;
+    // Never cached before: draw it live from NOAA.
+    const res = await draw();
+    if (res.status !== 200) return res;             // NOAA failed and nothing is cached yet → let the map retry
     const bytes = await res.arrayBuffer();
     const type = res.headers.get('content-type') || 'image/png';
-    if (ctx) ctx.waitUntil(r2.put(key, bytes, { httpMetadata: { contentType: type } }).catch(() => {}));
+    if (r2 && ctx) ctx.waitUntil(r2.put(key, bytes, { httpMetadata: { contentType: type } }).catch(() => {}));
     return new Response(bytes, { headers: { 'content-type': type, 'cache-control': 'public, max-age=604800', 'access-control-allow-origin': '*', 'x-channelnav-cache': 'miss' } });
   },
   // Keep-awake: Render's free server sleeps after 15 quiet minutes, and the next angler waits ~1 minute.

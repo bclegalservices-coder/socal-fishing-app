@@ -11,6 +11,7 @@ import { AppState, Linking } from 'react-native';
 import { API_URL, CHART_HELPER } from './config';
 import { currentConfig, onConfig } from './appConfig';
 import { supabase, supabaseReady } from './supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type ProStatus = 'trialing' | 'active' | 'past_due' | 'expired' | 'canceled' | 'comp' | 'inactive' | 'none';
 export type ProState = {
@@ -23,10 +24,35 @@ export type ProState = {
   cancelAtPeriodEnd: boolean;
   stripe: boolean;            // is card subscribing available yet
   loading: boolean;
+  trialLocal?: boolean;        // true = signed-out device trial (vs the account/server trial)
 };
 
 const FREE: ProState = { gated: false, pro: false, locked: false, status: 'none', trialDaysLeft: null, renewsAt: null, cancelAtPeriodEnd: false, stripe: false, loading: false };
 let cache: { at: number; state: ProState } | null = null;
+
+// Signed-out preview: a free 10-day spotter trial tracked on the device (no sign-in, no card). The clock starts the
+// first time a logged-out person opens the gated feature; when it's up the feature locks and the paywall offers
+// $4.99/month. Signed-in members use the robust server trial instead (see /pro/me). Deleting + reinstalling the app
+// resets the device clock — an accepted trade for letting people try it with zero friction.
+const TRIAL_MS = 10 * 24 * 60 * 60 * 1000;
+const TRIAL_KEY = 'cn.spotterTrial.start.v1';
+
+async function localTrial(): Promise<{ active: boolean; daysLeft: number }> {
+  try {
+    const stored = await AsyncStorage.getItem(TRIAL_KEY);
+    let startMs: number;
+    if (stored) { startMs = parseInt(stored, 10) || Date.now(); }
+    else { startMs = Date.now(); await AsyncStorage.setItem(TRIAL_KEY, String(startMs)); }   // auto-start on first use
+    const left = startMs + TRIAL_MS - Date.now();
+    return { active: left > 0, daysLeft: Math.max(0, Math.ceil(left / (24 * 60 * 60 * 1000))) };
+  } catch { return { active: false, daysLeft: 0 }; }
+}
+
+async function withLocalTrial(state: ProState): Promise<ProState> {
+  const lt = await localTrial();
+  if (lt.active) return { ...state, pro: true, locked: false, status: 'trialing', trialDaysLeft: lt.daysLeft, trialLocal: true };
+  return { ...state, pro: false, locked: true, status: 'expired', trialDaysLeft: 0, trialLocal: true };
+}
 
 async function token(): Promise<string | null> {
   if (!supabaseReady) return null;
@@ -39,9 +65,10 @@ export async function fetchPro(force = false): Promise<ProState> {
   if (!gated) { cache = { at: Date.now(), state: { ...FREE } }; return cache.state; }
   if (!force && cache && Date.now() - cache.at < 10 * 60000) return cache.state;
   const t = await token();
-  if (!API_URL || !t) {                                   // not signed in / offline → fall back to the saved row
-    const pro = await proFromDb();
-    const state: ProState = { ...FREE, gated: true, pro, locked: !pro };
+  if (!API_URL || !t) {                                   // not signed in / offline → device trial, then the saved row
+    const proDb = await proFromDb();
+    let state: ProState = { ...FREE, gated: true, pro: proDb, locked: !proDb };
+    if (!proDb && !t) state = await withLocalTrial(state);   // signed-out preview: free 10-day device trial
     cache = { at: Date.now(), state };
     return state;
   }

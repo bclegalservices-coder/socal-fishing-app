@@ -26,7 +26,7 @@ import { analyze, at as tripAt, autoName, placesFromHarbors, speedLines, type Tr
 import { exportTrackGPX } from '../io/transfer';
 import { MeasureCard } from '../components/MeasureCard';
 import { RegsSheet, refreshRegsWeekly } from '../components/RegsSheet';
-import { AirCard, AirChip, AirListSheet, AirMapLayer, WatchedPathLayer, blockAir, useAirTraffic, useWatchedPaths, type Plane, type Watch } from '../components/AirTraffic';
+import { AirCard, AirChip, TrialBanner, AirListSheet, AirMapLayer, WatchedPathLayer, blockAir, useAirTraffic, useWatchedPaths, type Plane, type Watch } from '../components/AirTraffic';
 import { usePlaneLists } from '../planes';
 import { SpotterHistoryBar, SpotterHistoryLayer, SpotterSessionCard, useSpotterHistory } from '../components/SpotterHistory';
 import type { SpotSession } from '../spotterHistory';
@@ -1384,6 +1384,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
         {hoop && !nav && !replay ? <HoopBanner set={hoop} boat={here()} heading={heading ?? motion.cogT ?? null} now={hoopNow} sogKt={motion.sogKt} /> : null}
         {!nav && !replay && !hoop && layers.on.sci ? <SciChip data={sci} now={sciNow} onPress={() => { showSci(); track('sci_chip_tap'); }} /> : null}
         {layers.on.spotHist && !nav && !replay && !hoop ? <SpotterHistoryBar data={spotHist} hours={spotHours} setHours={setSpotHours} locked={pro.locked} gated={pro.gated} onUpsell={proUpsell} /> : null}
+        {layers.on.air && pro.status === 'trialing' && pro.trialDaysLeft != null && !nav && !replay && !hoop ? <TrialBanner daysLeft={pro.trialDaysLeft} onPress={proUpsell} /> : null}
         {layers.on.air && !nav && !replay && !hoop ? <AirChip data={airVisible} onList={() => setAirListOpen(true)} locked={pro.locked} gated={pro.gated} onUpsell={proUpsell} /> : null}
         {probe ? (
           <View style={st.probe} pointerEvents="none">

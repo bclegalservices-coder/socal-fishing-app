@@ -3,7 +3,7 @@
 // voice clip. Posts auto-clear after 4 days (server side). Audio uses expo-audio (needs a native build).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Dimensions, FlatList, Image, Modal, Pressable,
+  ActivityIndicator, Alert, Dimensions, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
   RefreshControl, ScrollView, Text, TextInput, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -115,10 +115,38 @@ function AudioBar({ url }: { url: string }) {
   );
 }
 
+/** Full-screen photo viewer: swipe between a post's photos, tap the X to close. */
+function Lightbox({ photos, index, onClose }: { photos: string[]; index: number; onClose: () => void }) {
+  const st = useSt();
+  const [cur, setCur] = useState(index);
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={st.lbWrap}>
+        <Pressable style={st.lbClose} onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close photo">
+          <Ionicons name="close" size={26} color="#fff" />
+        </Pressable>
+        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}
+          contentOffset={{ x: index * W, y: 0 }}
+          onMomentumScrollEnd={(e: any) => setCur(Math.round(e.nativeEvent.contentOffset.x / W))}>
+          {photos.map((u, i) => (
+            <View key={i} style={st.lbPage}><Image source={{ uri: u }} style={st.lbImg} resizeMode="contain" /></View>
+          ))}
+        </ScrollView>
+        {photos.length > 1 ? (
+          <View style={st.lbDots}>
+            {photos.map((_, i) => <View key={i} style={[st.lbDot, i === cur ? st.lbDotOn : null]} />)}
+          </View>
+        ) : null}
+      </View>
+    </Modal>
+  );
+}
+
 function PostCard({ post }: { post: BitePost }) {
   const st = useSt();
   const boat = post.captains?.boat_name || 'Captain';
   const photos = post.photo_paths || [];
+  const [viewer, setViewer] = useState<number | null>(null);
   return (
     <Card>
       <View style={st.head}>
@@ -132,13 +160,29 @@ function PostCard({ post }: { post: BitePost }) {
         </View>
       </View>
       {post.caption ? <Text style={st.caption}>{post.caption}</Text> : null}
-      {photos.length ? (
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={st.carousel}>
-          {photos.map((u, i) => <Image key={i} source={{ uri: u }} style={{ width: W - 24 - 24, height: 230, borderRadius: 10, marginRight: photos.length > 1 ? 6 : 0, backgroundColor: colors.panelSolid }} resizeMode="cover" />)}
-        </ScrollView>
+      {photos.length === 1 ? (
+        <Pressable onPress={() => setViewer(0)} accessibilityRole="imagebutton" accessibilityLabel="Open photo">
+          <Image source={{ uri: photos[0] }} style={st.single} resizeMode="cover" />
+        </Pressable>
+      ) : photos.length > 1 ? (
+        <View>
+          <View style={st.thumbRow}>
+            {photos.slice(0, 4).map((u, i) => (
+              <Pressable key={i} onPress={() => setViewer(i)} style={st.feedThumbWrap} accessibilityRole="imagebutton" accessibilityLabel={`Open photo ${i + 1}`}>
+                <Image source={{ uri: u }} style={st.feedThumb} resizeMode="cover" />
+              </Pressable>
+            ))}
+          </View>
+          {photos.length === 5 ? (
+            <Pressable onPress={() => setViewer(4)} accessibilityRole="imagebutton" accessibilityLabel="Open photo 5" style={st.fifth}>
+              <Image source={{ uri: photos[4] }} style={st.single} resizeMode="cover" />
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
-      {photos.length > 1 ? <Text style={st.count}>{photos.length} photos · swipe</Text> : null}
+      {photos.length > 1 ? <Text style={st.count}>{photos.length} photos · tap to enlarge</Text> : null}
       {post.audio_path ? <AudioBar url={post.audio_path} /> : null}
+      {viewer !== null ? <Lightbox photos={photos} index={viewer} onClose={() => setViewer(null)} /> : null}
     </Card>
   );
 }
@@ -174,28 +218,28 @@ function SetupSheet({ captain, onClose, onSaved }: { captain: Captain | null; on
   };
 
   return (
-    <View style={st.modalWrap}>
+    <KeyboardAvoidingView style={st.modalWrap} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Pressable style={st.scrim} onPress={onClose} />
       <View style={st.modalDock}>
         <Sheet maxHeight={560} onClose={onClose}>
           <Text style={st.sheetTitle}>{captain ? 'Edit boat profile' : 'Set up your captain profile'}</Text>
           <Text style={st.label}>BOAT NAME</Text>
-          <TextInput value={boat} onChangeText={setBoat} placeholder="e.g. Reel Deal Sportfishing" placeholderTextColor={colors.faint} style={st.input} />
+          <TextInput value={boat} onChangeText={setBoat} placeholder="e.g. Reel Deal Sportfishing" placeholderTextColor={colors.faint} autoCorrect={false} autoCapitalize="words" style={st.input} />
           <Text style={st.label}>BOAT LOGO</Text>
           <Pressable style={st.logoBox} onPress={pickLogo} accessibilityRole="button" accessibilityLabel="Add your logo">
             {logoUri || logoUrl ? <Image source={{ uri: logoUri || logoUrl! }} style={st.logoImg} />
               : <View style={st.logoEmpty}><Ionicons name="image-outline" size={28} color={colors.muted} /><Text style={st.logoHint}>Tap to add your logo</Text><Text style={st.logoHint2}>Square image looks best</Text></View>}
           </Pressable>
           <Text style={st.label}>HOME PORT</Text>
-          <TextInput value={port} onChangeText={setPort} placeholder="e.g. Dana Point Harbor" placeholderTextColor={colors.faint} style={st.input} />
+          <TextInput value={port} onChangeText={setPort} placeholder="e.g. Dana Point Harbor" placeholderTextColor={colors.faint} autoCorrect autoCapitalize="words" spellCheck style={st.input} />
           <Text style={st.label}>CAPTAIN NAME</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="e.g. Capt. Mike R." placeholderTextColor={colors.faint} style={st.input} />
+          <TextInput value={name} onChangeText={setName} placeholder="e.g. Capt. Mike R." placeholderTextColor={colors.faint} autoCorrect={false} autoCapitalize="words" style={st.input} />
           <View style={{ height: 12 }} />
           <Btn label={busy ? 'Saving…' : captain ? 'Save changes' : 'Submit for approval'} kind="primary" disabled={busy} onPress={save} />
           {!captain ? <Note>New captains are reviewed before the first post goes live.</Note> : null}
         </Sheet>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -264,7 +308,7 @@ function ComposeSheet({ captain, onClose, onPosted }: { captain: Captain | null;
   };
 
   return (
-    <View style={st.modalWrap}>
+    <KeyboardAvoidingView style={st.modalWrap} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <Pressable style={st.scrim} onPress={onClose} />
       <View style={st.modalDock}>
         <Sheet maxHeight={620} onClose={onClose}>
@@ -272,10 +316,12 @@ function ComposeSheet({ captain, onClose, onPosted }: { captain: Captain | null;
 
           <Text style={st.label}>VOICE REPORT (optional)</Text>
           {audioUri ? (
-            <View style={st.recDone}>
-              <Ionicons name="mic" size={18} color={colors.ok} />
-              <Text style={st.recDoneT}>Voice report ready · {fmtDur(audioSecs)}</Text>
-              <Pressable onPress={removeAudio} hitSlop={8} accessibilityRole="button" accessibilityLabel="Remove recording"><Ionicons name="trash-outline" size={18} color={colors.alert} /></Pressable>
+            <View style={{ gap: 6 }}>
+              <AudioBar url={audioUri} />
+              <Pressable onPress={removeAudio} style={st.reRec} hitSlop={6} accessibilityRole="button" accessibilityLabel="Delete recording and record again">
+                <Ionicons name="trash-outline" size={14} color={colors.alert} />
+                <Text style={st.reRecT}>Delete & record again</Text>
+              </Pressable>
             </View>
           ) : recording ? (
             <Pressable style={[st.recBtn, { backgroundColor: colors.alert }]} onPress={stopRec} accessibilityRole="button" accessibilityLabel="Stop recording">
@@ -302,17 +348,32 @@ function ComposeSheet({ captain, onClose, onPosted }: { captain: Captain | null;
 
           <Text style={st.label}>CAPTION</Text>
           <TextInput value={caption} onChangeText={setCaption} placeholder="What's biting? Where, what, how…" placeholderTextColor={colors.faint}
+            autoCorrect autoCapitalize="sentences" spellCheck
             style={[st.input, { height: 88, textAlignVertical: 'top' }]} multiline maxLength={1000} />
           <View style={{ height: 12 }} />
           <Btn label={busy ? 'Posting…' : 'Post report'} kind="primary" disabled={busy} onPress={post} />
           <Note>{left == null ? 'Clears after 4 days.' : `${left} of 3 reports left today · clears after 4 days.`}</Note>
         </Sheet>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const useSt = makeStyles((colors) => ({
+  single: { width: '100%', height: 220, borderRadius: 10, backgroundColor: colors.panelSolid, marginTop: 2 },
+  thumbRow: { flexDirection: 'row', gap: 6, marginTop: 2 },
+  feedThumbWrap: { flex: 1, aspectRatio: 1, borderRadius: 9, overflow: 'hidden' },
+  feedThumb: { width: '100%', height: '100%', backgroundColor: colors.panelSolid },
+  fifth: { marginTop: 6 },
+  reRec: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4, paddingHorizontal: 2 },
+  reRecT: { color: colors.alert, fontSize: 12.5, fontWeight: '600' },
+  lbWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.96)', justifyContent: 'center' },
+  lbClose: { position: 'absolute', top: 54, right: 20, zIndex: 2, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  lbPage: { width: W, alignItems: 'center', justifyContent: 'center' },
+  lbImg: { width: W, height: '100%' },
+  lbDots: { position: 'absolute', bottom: 48, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: 7 },
+  lbDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.4)' },
+  lbDotOn: { backgroundColor: '#fff' },
   root: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   cta: { marginBottom: 2 },

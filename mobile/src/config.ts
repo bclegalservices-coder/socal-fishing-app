@@ -82,7 +82,10 @@ export const LABEL_FONT = ['Open Sans Semibold'];   // below this, USGS tiles ar
 // Served through the chart helper: the relief color setting is JSON, which would put %-codes in the address.
 export const RELIEF_TILES = `${(process.env.EXPO_PUBLIC_CHART_HELPER ?? '').replace(/\/$/, '')}/relief?bbox={bbox-epsg-3857}`;
 export const RELIEF_ATTRIBUTION = 'NOAA NCEI bathymetry';
-export const NOAA_CHART_MAXZOOM = 18;
+// Cap live NOAA chart renders at z16; past that the map reuses (overzooms) the last good chart image instead of
+// firing a storm of on-demand render requests at NOAA's MaritimeChartService, which throttles them and leaves voids.
+// Raise toward 17–18 for sharper close-in detail if the dropouts don't come back.
+export const NOAA_CHART_MAXZOOM = 16;
 
 export const CHART_ATTRIBUTION = 'NOAA Office of Coast Survey · Not for navigation';
 

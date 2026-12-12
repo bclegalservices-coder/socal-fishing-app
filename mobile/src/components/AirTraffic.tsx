@@ -179,6 +179,20 @@ export function blockAir(d: AirData | null, blocked: Set<string>): AirData | nul
 
 /** Banner under the top bar: "2 planes circling now" — tap to jump to them one by one. */
 /** Nov 1: tap → a list of every plane nearby (what it is, how high, how far), tap one to fly the map to it. */
+/** A slim 'you're on the free trial' banner shown above the planes chip during the 10-day trial. Tap = paywall. */
+export function TrialBanner({ daysLeft, onPress }: { daysLeft: number; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Spotter planes free trial details"
+      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', backgroundColor: colors.accent, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 12, marginBottom: 8 }, pressed ? { opacity: 0.85 } : null]}>
+      <Ionicons name="airplane" size={14} color={colors.accentInk} />
+      <Text style={{ color: colors.accentInk, fontWeight: '700', fontSize: 12.5 }} numberOfLines={1}>
+        {daysLeft > 0 ? `Spotter planes free · ${daysLeft} day${daysLeft === 1 ? '' : 's'} left` : 'Spotter planes trial ended'}
+      </Text>
+      <Text style={{ color: colors.accentInk, opacity: 0.85, fontSize: 11 }}>then $4.99/mo</Text>
+    </Pressable>
+  );
+}
+
 export function AirChip({ data, onList, locked, gated, onUpsell }: { data: AirData | null; onList: () => void; locked?: boolean; gated?: boolean; onUpsell?: () => void }) {
   const st = useSt();
   const hot = (data?.planes ?? []).filter((p) => p.circling);
