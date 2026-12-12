@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, makeStyles } from '../theme';
 import { Sheet } from './ui';
 
-export function MoreMenu({ onSpotter, onHoop, onCommunity, onMe, onClose, communityBadge }:
-  { onSpotter: () => void; onHoop: () => void; onCommunity: () => void; onMe: () => void; onClose: () => void; communityBadge?: boolean }) {
+export function MoreMenu({ onCrew, onSpotter, onHoop, onCommunity, onMe, onClose, communityBadge }:
+  { onCrew: () => void; onSpotter: () => void; onHoop: () => void; onCommunity: () => void; onMe: () => void; onClose: () => void; communityBadge?: boolean }) {
   const st = useSt();
   const insets = useSafeAreaInsets();
   const rows = [
+    { key: 'crew', icon: 'boat', tint: '#2B8CE0', title: 'Crew', sub: 'Groups, buddies and float plans', onPress: onCrew, badge: false },
     { key: 'spotter', icon: 'airplane', tint: '#E0792B', title: 'Spotter planes', sub: "Planes circling now + where they've been today", onPress: onSpotter, badge: false },
     { key: 'hoop', icon: 'ellipse-outline', tint: '#FF2BD6', title: 'Hoop netting', sub: 'Number your nets, pull them in soak order', onPress: onHoop, badge: false },
     { key: 'community', icon: 'chatbubbles-outline', tint: '#1FD15A', title: 'Community', sub: 'Catch reports and the forum', onPress: onCommunity, badge: !!communityBadge },

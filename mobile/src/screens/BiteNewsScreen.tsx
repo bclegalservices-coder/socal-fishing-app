@@ -3,7 +3,7 @@
 // voice clip. Posts auto-clear after 4 days (server side). Audio uses expo-audio (needs a native build).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Dimensions, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable,
+  ActivityIndicator, Alert, Dimensions, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable,
   RefreshControl, ScrollView, Text, TextInput, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,19 +12,20 @@ import {
   useAudioRecorder, useAudioPlayer, useAudioPlayerStatus, AudioModule, setAudioModeAsync, RecordingPresets,
 } from 'expo-audio';
 import { colors, makeStyles } from '../theme';
-import { ScreenHeader, Sheet, Btn, Card, Note } from '../components/ui';
+import { ScreenHeader, Sheet, Btn, SmallBtn, Card, Note } from '../components/ui';
 import { ageText } from '../api';
 import { track } from '../analytics';
 import {
   myCaptain, applyCaptain, feed as loadFeed, createPost, uploadImage, uploadAudio, postsLeftToday,
   type BitePost, type Captain,
 } from '../bite/biteApi';
+import { byBoat, withUtm, type ByBoatEntry } from '../reports/reportsApi';
 
 const W = Dimensions.get('window').width;
 const MAX_SECS = 150; // 2.5 min hard cap
 const fmtDur = (s: number) => { const m = Math.floor(s / 60); const ss = Math.round(s % 60); return `${m}:${String(ss).padStart(2, '0')}`; };
 
-export function BiteNewsScreen() {
+export function BiteNewsScreen({ onOpenCounts }: { onOpenCounts?: (slug: string) => void }) {
   const st = useSt();
   const [posts, setPosts] = useState<BitePost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,11 +33,14 @@ export function BiteNewsScreen() {
   const [captain, setCaptain] = useState<Captain | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  // Today's dock counts keyed by lower(boat), so each post can show its boat's official count + a Book button.
+  const [byBoatMap, setByBoatMap] = useState<Record<string, ByBoatEntry>>({});
 
   const refresh = useCallback(async () => {
     try {
       const [f, c] = await Promise.all([loadFeed(), myCaptain().catch(() => null)]);
       setPosts(f); setCaptain(c);
+      byBoat().then(setByBoatMap).catch(() => {});
     } catch { /* keep whatever we had */ }
   }, []);
 
@@ -72,7 +76,7 @@ export function BiteNewsScreen() {
           data={posts}
           keyExtractor={(p) => p.id}
           ListHeaderComponent={header}
-          renderItem={({ item }) => <PostCard post={item} />}
+          renderItem={({ item }) => <PostCard post={item} match={byBoatMap[(item.captains?.boat_name || '').toLowerCase()]} onOpenCounts={onOpenCounts} />}
           contentContainerStyle={{ padding: 12, paddingBottom: 28, gap: 12 }}
           refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.accent}
             onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}
@@ -142,7 +146,7 @@ function Lightbox({ photos, index, onClose }: { photos: string[]; index: number;
   );
 }
 
-function PostCard({ post }: { post: BitePost }) {
+function PostCard({ post, match, onOpenCounts }: { post: BitePost; match?: ByBoatEntry; onOpenCounts?: (slug: string) => void }) {
   const st = useSt();
   const boat = post.captains?.boat_name || 'Captain';
   const photos = post.photo_paths || [];
@@ -182,6 +186,16 @@ function PostCard({ post }: { post: BitePost }) {
       ) : null}
       {photos.length > 1 ? <Text style={st.count}>{photos.length} photos · tap to enlarge</Text> : null}
       {post.audio_path ? <AudioBar url={post.audio_path} /> : null}
+      {match ? (
+        <View style={st.dock}>
+          <Text style={st.dockLabel}>Today's dock count</Text>
+          <Text style={st.dockText}>{match.summary || 'Counts posted'}</Text>
+          <View style={st.dockActions}>
+            {match.booking_url ? <SmallBtn tone="accent" icon="calendar-outline" label="Book this boat" onPress={() => { track('book_tap', { landing: match.landing_slug, where: 'bite' }); Linking.openURL(withUtm(match.booking_url!, match.landing_slug)).catch(() => {}); }} /> : null}
+            {onOpenCounts ? <SmallBtn icon="list-outline" label="See in Counts" onPress={() => onOpenCounts(match.landing_slug)} /> : null}
+          </View>
+        </View>
+      ) : null}
       {viewer !== null ? <Lightbox photos={photos} index={viewer} onClose={() => setViewer(null)} /> : null}
     </Card>
   );
@@ -390,6 +404,11 @@ const useSt = makeStyles((colors) => ({
   audio: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.border, borderRadius: 24, paddingVertical: 7, paddingHorizontal: 10, marginTop: 10 },
   audioBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   audioT: { color: colors.text, fontSize: 13.5, fontWeight: '700' },
+  // dock-count strip (the bridge to Fish reports): the boat's official count + Book / See in Counts
+  dock: { marginTop: 10, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 10 },
+  dockLabel: { color: colors.muted, fontSize: 11, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
+  dockText: { color: colors.text, fontSize: 14, fontWeight: '700', marginTop: 2 },
+  dockActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   // sheets
   modalWrap: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)' },

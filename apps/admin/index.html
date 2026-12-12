@@ -130,13 +130,13 @@ async function signIn() {
   $('#ver').onclick = async () => { const { error } = await sb.auth.verifyOtp({ email: $('#em').value.trim(), token: $('#code').value.trim(), type: 'email' }); if (error) $('#msg').textContent = error.message; else location.reload(); };
 }
 
-const TABS = { Overview: overview, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Sponsors: sponsors, Captains: captains, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
+const TABS = { Overview: overview, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Referrals: referrals, Sponsors: sponsors, Captains: captains, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
 // Sections, grouped like a phone settings app. On a phone: a bottom tab bar (the four you use most + More);
 // on a computer: a left sidebar. Every number card on Overview is a button that opens the section behind it.
 const GROUPS = [
   ['Today', ['Overview', 'Moderation', 'Feedback & crashes']],
   ['People', ['Users', 'Audience', 'Engagement']],
-  ['Sponsors & ads', ['Sponsors', 'Ads & reports', 'Media kit', 'Pro']],
+  ['Sponsors & ads', ['Sponsors', 'Ads & reports', 'Media kit', 'Referrals', 'Pro']],
   ['Bite News', ['Captains']],
   ['Content', ['San Clemente', 'Spots', 'Categories', 'Announcements', 'Broadcast']],
   ['System', ['Settings', 'Data health', 'Audit log']],
@@ -152,6 +152,7 @@ const IC = {
   Sponsors: '<path d="M3 11l14-6v14L3 13z"/><path d="M7 12.5V18a2 2 0 0 0 4 0v-3.5"/>',
   'Ads & reports': '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   'Media kit': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  Referrals: '<path d="M4 4l6 16 2.5-6.5L19 11z"/>',
   Spots: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/>',
   Categories: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   Announcements: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
@@ -504,6 +505,19 @@ async function mediaKit() {
     <p class="muted" style="font-size:11px">Figures from the app's own anonymous analytics (unique installs active in the period). Generated ${new Date().toLocaleDateString()}.</p>
   </div>`;
   $('#mkSave').onclick = () => { const o = {}; document.querySelectorAll('[data-k]').forEach((el) => (o[el.dataset.k] = el.value)); localStorage.setItem('media-kit', JSON.stringify(o)); mediaKit(); };
+}
+
+// ---------- Referrals (booking taps the app sends to landings — the sponsorship-proof number) ----------
+async function referrals() {
+  clearCharts();
+  const r = must(await sb.rpc('admin_referrals', { days: 30 }));
+  const rows = r.by_landing || [];
+  $('#main').innerHTML = `<h2>Referrals <span class="muted">— booking taps the app sent to landings (last 30 days)</span></h2>
+  <div class="kpis">${kpi('Book taps', fmt(r.book_taps))}${kpi('Call taps', fmt(r.call_taps))}${kpi('Landing opens', fmt(r.landing_opens))}${kpi('Reports tab opens', fmt(r.reports_views))}${kpi('Bite News opens', fmt(r.bite_views))}</div>
+  <div class="card"><h3>By landing</h3>${rows.length ? `<table><tr><th>Landing</th><th>Book taps</th><th>Call taps</th><th>People</th></tr>
+    ${rows.map((x) => `<tr><td>${esc(x.k)}</td><td>${fmt(x.books)}</td><td>${fmt(x.calls)}</td><td>${fmt(x.people)}</td></tr>`).join('')}</table>`
+    : '<p class="muted">No booking taps yet. Once anglers tap Book or Call in the app, every tap shows up here, grouped by landing.</p>'}</div>
+  <div class="card"><p class="muted" style="font-size:12.5px">A <b>tap</b> means an angler tapped Book or Call in the app and was sent to that landing — this is the number to show sponsors, because it proves the traffic Channel Nav drives. Whether they finished a reservation happens on the landing's own website; the Book links carry a <code>utm_source=channelnav</code> tag so a landing can confirm that traffic in its own analytics.</p></div>`;
 }
 
 // ---------- Users ----------

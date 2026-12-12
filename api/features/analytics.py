@@ -16,6 +16,7 @@ EVENTS = {
     "catch_logged", "catch_filter", "catch_map_view", "cluster_open", "report_flagged", "today_open",
     "forum_post", "forum_comment", "forum_like", "group_created", "group_joined", "group_share_start",
     "alert_created", "offline_update", "offline_area_saved", "import_done", "export_done", "sponsor_click",
+    "landing_open", "book_tap", "call_tap",   # Fish reports: landing opened, Book tapped, Call tapped (props.landing = slug)
     "sign_in", "sign_up", "mpa_alert_shown", "time_slider_play", "compare_hold", "measure_used", "theme_changed",
     "weather_view", "weather_section", "weather_day_open", "boat_set", "tide_date_view", "weather_history_view",
     "group_invite_sent", "group_ping", "group_position_sent", "group_spot_shared", "group_route_shared", "group_catch_shared",

@@ -1,0 +1,41 @@
+# Free twice-daily job: reads each SoCal landing's OWN fish-count page, normalizes the counts,
+# and writes them to landing_reports for the app's Landings tab + merged Reports feed.
+# If a landing's feed breaks (site moved, HTML changed) the run EXITS NON-ZERO → this workflow
+# goes red → GitHub emails you (same mechanism as uptime.yml). It also pushes admin devices via
+# Expo. Reuses the DATABASE_URL secret the other jobs already use — nothing new to configure.
+name: Fish reports
+
+on:
+  schedule:
+    - cron: "17 0 * * *"   # ~4:17 PM Pacific — after the afternoon dock counts post
+    - cron: "17 5 * * *"   # ~9:17 PM Pacific — catches the late / overnight boats
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "Optional: a landing slug to probe (prints parsed rows, no DB write)"
+        default: ""
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - run: pip install -r requirements.txt -r requirements-pipeline.txt
+      - name: Scrape landing reports
+        run: |
+          if [ -n "${{ github.event.inputs.probe }}" ]; then
+            python -m reports.run --probe "${{ github.event.inputs.probe }}"
+          else
+            python -m reports.run
+          fi

@@ -1,18 +1,19 @@
-// Six items: Map · Weather · Spots · Crew · Bite News · More. "Me" and "Community" live inside More now
-// (components/MoreMenu.tsx), which also holds Spotter planes + Hoop netting (Crew Oct 27; More Dec 8;
-// Bite News took Community's spot Dec 10 since it's the headline feature).
+// Six items: Map · Weather · Spots · Reports · Bite News · More. "Me", "Community" and "Crew" live inside
+// More now (components/MoreMenu.tsx), which also holds Spotter planes + Hoop netting (Crew moved into More
+// Dec 12 to make room for Fish reports — the scraped dock-count board — next to Bite News).
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, makeStyles } from '../theme';
 
-export type Tab = 'map' | 'weather' | 'spots' | 'crew' | 'bite' | 'community' | 'me';
-// The five screen-switching tabs. "me" and "community" are reached through the More button, not listed here.
+export type Tab = 'map' | 'weather' | 'spots' | 'crew' | 'reports' | 'bite' | 'community' | 'me';
+// The screen-switching tabs. "me", "community" and "crew" are reached through the More button, not listed here.
+// Fish reports (scraped dock counts) sits next to Bite News — the two "what's biting" surfaces, bridged on the boat.
 const TABS: { key: Tab; label: string; icon: string; iconOn: string }[] = [
   { key: 'map', label: 'Map', icon: 'map-outline', iconOn: 'map' },
   { key: 'weather', label: 'Weather', icon: 'partly-sunny-outline', iconOn: 'partly-sunny' },
   { key: 'spots', label: 'Spots', icon: 'location-outline', iconOn: 'location' },
-  { key: 'crew', label: 'Crew', icon: 'boat-outline', iconOn: 'boat' },
+  { key: 'reports', label: 'Reports', icon: 'newspaper-outline', iconOn: 'newspaper' },
   { key: 'bite', label: 'Bite News', icon: 'fish-outline', iconOn: 'fish' },
 ];
 

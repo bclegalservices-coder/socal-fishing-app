@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from conditions import buoys, tides
 from features import support as support_mod
-from features import ads as ads_mod, analytics as analytics_mod, billing as billing_mod, offline as offline_mod, today as today_mod
+from features import ads as ads_mod, analytics as analytics_mod, billing as billing_mod, offline as offline_mod, today as today_mod, landings as landings_mod
 from datetime import datetime, timezone
 
 from conditions.service import conditions as get_conditions
@@ -174,6 +174,29 @@ async def snapshot(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..
 async def today(request: Request):
     """SoCal Fishing Today: catches by species, hot areas and activity (3+ anglers only), water, warnings, buoys."""
     return await today_mod.build(getattr(request.app.state, "pool", None))
+
+
+# ── Landings (scraped fish-report board for the Fish reports tab). Order matters: the specific
+#    /landings/by-boat route is declared before /landings/{slug} so the slug route doesn't swallow it.
+@router.get("/landings")
+async def landings_list(request: Request):
+    """Directory of SoCal landings with today's boat count + a short species summary."""
+    return await landings_mod.directory(getattr(request.app.state, "pool", None))
+
+
+@router.get("/landings/by-boat")
+async def landings_by_boat(request: Request):
+    """Map of {lower(boat): latest dock count + landing booking info} — used to enrich Bite News posts."""
+    return await landings_mod.by_boat(getattr(request.app.state, "pool", None))
+
+
+@router.get("/landings/{slug}")
+async def landing_detail(slug: str, request: Request):
+    """One landing: its boats, latest counts, and the matched Bite News captain (if the captain joined)."""
+    out = await landings_mod.detail(getattr(request.app.state, "pool", None), slug)
+    if out is None:
+        raise HTTPException(404, "unknown landing")
+    return out
 
 
 @router.get("/ads")

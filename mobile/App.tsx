@@ -25,6 +25,7 @@ import { SpotsScreen } from './src/screens/SpotsScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { CommunityScreen } from './src/screens/CommunityScreen';
 import { BiteNewsScreen } from './src/screens/BiteNewsScreen';
+import { FishReportsScreen } from './src/screens/FishReportsScreen';
 import { CrewScreen } from './src/screens/CrewScreen';
 import { WeatherScreen, type WeatherPlace } from './src/screens/WeatherScreen';
 import { setupGroupNotifications } from './src/community/groupPush';
@@ -47,6 +48,9 @@ function AppInner() {
   const [tab, setTab] = useState<Tab>('map');
   const [pick, setPick] = useState<PickRequest>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Fish reports ⇄ Bite News bridge: a captain post jumps to that boat's landing counts, and a count
+  // row's "Captain's report" chip jumps back to the Bite News feed. reportsNav carries the landing to open.
+  const [reportsNav, setReportsNav] = useState<{ slug: string; at: number } | null>(null);
   const [mySpots, setMySpots] = useState<SavedSpot[]>([]);
   const showOnMap = (lat: number, lon: number, name: string) => { setPick({ kind: 'spot', pt: { lat, lon, name } }); setTab('map'); track('screen_view', { screen: 'map' }); };
   const goToOnMap = (lat: number, lon: number, name: string) => { setPick({ kind: 'spot', pt: { lat, lon, name }, go: true }); setTab('map'); track('screen_view', { screen: 'map' }); };
@@ -109,6 +113,8 @@ function AppInner() {
     return () => { off(); sub.remove(); };
   }, []);
   const goTab = (t: Tab) => { if (t === 'weather') setWxMounted(true); setTab(t); setErrorScreen(t); track('screen_view', { screen: t }); };
+  const openCounts = (slug: string) => { setReportsNav({ slug, at: Date.now() }); goTab('reports'); };
+  const openCaptain = (_boat: string) => { goTab('bite'); };
 
   // 5-second sponsor intro at app open — only at the dock: not moving, not recording, not in the last 4 hours.
   useEffect(() => {
@@ -143,14 +149,16 @@ function AppInner() {
           {wxMounted ? <View style={[StyleSheet.absoluteFill, tab !== 'weather' && st.gone]} pointerEvents={tab === 'weather' ? 'auto' : 'none'}><ErrorBoundary resetKey={tab}><WeatherScreen at={weatherAt} mySpots={mySpots} /></ErrorBoundary></View> : null}
           {tab === 'spots' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><SpotsScreen mySpots={mySpots} onPick={(p) => { setPick(p); setTab('map'); }} onImported={() => setReloadKey((k) => k + 1)} /></ErrorBoundary></View> : null}
           {tab === 'crew' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><CrewScreen groupNav={groupNav} openGroup={openGroup} /></ErrorBoundary></View> : null}
-          {tab === 'bite' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><BiteNewsScreen /></ErrorBoundary></View> : null}
+          {tab === 'reports' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><FishReportsScreen openSlug={reportsNav} onOpenCaptain={openCaptain} /></ErrorBoundary></View> : null}
+          {tab === 'bite' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><BiteNewsScreen onOpenCounts={openCounts} /></ErrorBoundary></View> : null}
           {tab === 'community' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><CommunityScreen onShowOnMap={showOnMap} /></ErrorBoundary></View> : null}
           {tab === 'me' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><ProfileScreen onShowOnMap={showOnMap} onOpenSpots={() => goTab('spots')} spotCount={mySpots.length} /></ErrorBoundary></View> : null}
         </View>
-        <TabBar tab={tab} setTab={goTab} onMore={() => setMoreOpen(true)} moreActive={tab === 'me' || tab === 'community' || moreOpen} moreBadge={forumNew} moreBadgeColor="#1FD15A" />
+        <TabBar tab={tab} setTab={goTab} onMore={() => setMoreOpen(true)} moreActive={tab === 'me' || tab === 'community' || tab === 'crew' || moreOpen} moreBadge={forumNew} moreBadgeColor="#1FD15A" />
         {moreOpen ? (
           <MoreMenu
             onClose={() => setMoreOpen(false)}
+            onCrew={() => { setMoreOpen(false); goTab('crew'); }}
             onSpotter={() => { setPick({ kind: 'action', spotter: true }); setMoreOpen(false); goTab('map'); track('more_spotter'); }}
             onHoop={() => { setPick({ kind: 'action', hoop: true }); setMoreOpen(false); goTab('map'); track('more_hoop'); }}
             onCommunity={() => { setMoreOpen(false); goTab('community'); }}
