@@ -13,8 +13,8 @@ class DaveysLocker(TeckTemplateAdapter):
     region = "Orange County"
     port = "Newport Beach"
     website = "https://daveyslocker.com"
-    report_url = "https://daveyslocker.com/fish-count/"
-    booking_url = "https://daveyslocker.com/sportfishing/"
+    report_url = "https://www.socalfishreports.com/landings/daveys_locker.php"
+    booking_url = "https://www.socalfishreports.com/landings/daveys_locker.php"
     phone = "(949) 673-1434"
     address = "400 Main St, Newport Beach, CA 92661"
     display_order = 21

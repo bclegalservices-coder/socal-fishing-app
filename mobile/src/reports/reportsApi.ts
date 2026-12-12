@@ -7,7 +7,8 @@ export type Species = { name: string; qty: number; released: boolean };
 export type LandingSummary = {
   slug: string; name: string; region: string | null; port: string | null;
   phone: string | null; website: string | null; booking_url: string | null;
-  display_order: number; report_date: string | null; boats: number; summary: string;
+  display_order: number; report_date: string | null;
+  boats_count: number; summary: string; boats: BoatReport[];
 };
 
 export type BoatReport = {

@@ -14,7 +14,7 @@ class HooksLanding(TeckTemplateAdapter):
     port = "Oxnard"
     website = "https://www.hookslanding.com"
     report_url = "https://www.socalfishreports.com/landings/hooks_landing.php"
-    booking_url = "https://www.hookslanding.com/"
+    booking_url = "https://www.socalfishreports.com/landings/hooks_landing.php"
     phone = "(805) 382-6233"
     address = "3600 S Harbor Blvd, Oxnard, CA 93035"
     display_order = 41

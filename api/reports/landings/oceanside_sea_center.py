@@ -14,7 +14,7 @@ class OceansideSeaCenter(TeckTemplateAdapter):
     port = "Oceanside"
     website = "https://www.oceansideseacenter.com"
     report_url = "https://www.sandiegofishreports.com/landings/oceanside-sea-center.php"
-    booking_url = "https://www.oceansideseacenter.com/"
+    booking_url = "https://www.sandiegofishreports.com/landings/oceanside-sea-center.php"
     phone = "(760) 450-0403"
     address = "315 Harbor Dr S, Oceanside, CA 92054"
     display_order = 14

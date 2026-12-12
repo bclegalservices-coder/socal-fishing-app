@@ -1,10 +1,10 @@
 """SoCal landing fish-report reader — powers the app's Fish reports tab and enriches Bite News.
 
-All data is PUBLIC (written by the scraper job; see reports/ + migration 021). Three reads:
-  directory(pool) -> landings with today's boat count + a short species summary (the list screen)
-  detail(pool, slug) -> one landing: its boats, counts, and the matched Bite News captain (if any)
-  by_boat(pool) -> {lower(boat): {landing, booking_url, summary, ...}} so a Bite post can show its
-                   boat's official dock count + a Book button, keyed on the boat name.
+All data is PUBLIC (written by the scraper job; see reports/ + migration 021). Reads:
+  directory(pool) -> landings, each with its latest-day boats (boat, trip, anglers, species) so the
+                     app can show every landing EXPANDED inline. Only today / yesterday.
+  detail(pool, slug) -> one landing's boats + the matched Bite News captain (kept for deep views).
+  by_boat(pool) -> {lower(boat): {landing, booking_url, summary, ...}} to enrich Bite News posts.
 Mirrors features/today.py: async pool, short in-memory cache, degrades to empty when pool is None.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from __future__ import annotations
 import time
 
 _cache: dict = {}
-_TTL = 300  # 5 min — the scrape only refreshes twice a day
+_TTL = 180  # 3 min — the scrape refreshes several times a day
 
 
 def _summary(species_lists: list, limit: int = 3) -> str:
@@ -30,15 +30,26 @@ def _summary(species_lists: list, limit: int = 3) -> str:
     return ", ".join(f"{q} {n}" for n, q in top)
 
 
+# Latest reporting day per landing, within the last 2 days (today / yesterday), with any matched captain.
 _LATEST_ROWS = """
-select l.slug, l.name, l.region, l.port, l.phone, l.website, l.booking_url, l.booking_url is not null has_booking,
-       lr.boat, lr.trip_type, lr.anglers, lr.species, lr.raw_text, lr.audio_url, lr.report_date
+select l.slug, lr.boat, lr.trip_type, lr.anglers, lr.species, lr.raw_text, lr.audio_url, lr.report_date,
+       c.id captain_id
 from landing_reports lr
 join landings l on l.id = lr.landing_id
+left join captains c on lower(c.boat_name) = lower(lr.boat) and c.status = 'approved'
 where l.active and lr.report_date >= (current_date - 1)
   and lr.report_date = (select max(x.report_date) from landing_reports x
                         where x.landing_id = lr.landing_id and x.report_date >= (current_date - 1))
+order by lr.boat, lr.trip_type
 """
+
+
+def _boat(r: dict) -> dict:
+    return {
+        "boat": r["boat"], "trip_type": r["trip_type"], "anglers": r["anglers"],
+        "species": r["species"], "raw_text": r["raw_text"], "audio_url": r["audio_url"],
+        "captain_id": str(r["captain_id"]) if r["captain_id"] else None,
+    }
 
 
 async def directory(pool) -> dict:
@@ -57,13 +68,13 @@ async def directory(pool) -> dict:
             by_slug.setdefault(r["slug"], []).append(r)
         for m in meta:
             rs = by_slug.get(m["slug"], [])
-            boats = sorted({r["boat"] for r in rs})
             date = max((r["report_date"] for r in rs), default=None)
             landings.append({
                 **m,
                 "report_date": date.isoformat() if date else None,
-                "boats": len(boats),
+                "boats_count": len({r["boat"] for r in rs}),
                 "summary": _summary([r["species"] for r in rs]),
+                "boats": [_boat(r) for r in rs],
             })
     out = {"landings": landings}
     _cache["dir"] = (time.monotonic(), out)
@@ -90,10 +101,7 @@ async def detail(pool, slug: str) -> dict | None:
         """, (land["id"],))).fetchall()
     date = boats[0]["report_date"].isoformat() if boats and boats[0]["report_date"] else None
     land.pop("id", None)
-    for b in boats:
-        b["report_date"] = b["report_date"].isoformat() if b["report_date"] else None
-        b["captain_id"] = str(b["captain_id"]) if b["captain_id"] else None
-    return {"landing": land, "date": date, "boats": boats}
+    return {"landing": land, "date": date, "boats": [_boat(b) for b in boats]}
 
 
 async def by_boat(pool) -> dict:
