@@ -40,6 +40,7 @@ class BaseAdapter:
     address: str | None = None
     display_order: int = 100
     needs_tuning: bool = False  # True = report URL/parse not yet confirmed against the live page
+    last_booking: str | None = None  # the real reservation link scraped from the page this run, if any
 
     # --- behavior ---
     def fetch(self, http: httpx.Client) -> str:
@@ -52,6 +53,7 @@ class BaseAdapter:
 
     def collect(self, http: httpx.Client, today: date) -> list[LandingReport]:
         html = self.fetch(http)
+        self.last_booking = parse.booking_url(html)  # the landing's real reservation storefront, if posted
         reports = self.parse(html, today)
         # de-dupe within a single fetch (a page can list the same boat row twice)
         seen, uniq = set(), []

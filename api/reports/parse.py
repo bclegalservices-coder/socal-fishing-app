@@ -76,6 +76,22 @@ def parse_species(cell: str) -> list[Species]:
     return out
 
 
+_RESV_RE = re.compile(r"https?://([a-z0-9][a-z0-9-]*)\.fishingreservations\.(com|net)", re.I)
+
+
+def booking_url(html: str) -> str | None:
+    """Pull the landing's OWN reservation storefront from its page. Landings outsource booking to
+    fishingreservations.com/.net, one subdomain per landing (e.g. redondo.fishingreservations.com).
+    We grab the first non-www subdomain link and return its /sales/ storefront. None if the page only
+    has the generic www link (no landing-specific trips posted right now)."""
+    for m in _RESV_RE.finditer(html or ""):
+        sub = m.group(1).lower()
+        if sub == "www":
+            continue
+        return f"https://{sub}.fishingreservations.{m.group(2).lower()}/sales/"
+    return None
+
+
 def _looks_like_header(cells: list[str]) -> bool:
     joined = " ".join(c.lower() for c in cells)
     return "boat" in joined and "fish count" in joined

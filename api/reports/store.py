@@ -24,7 +24,9 @@ def ensure_landings(db, adapters: list[BaseAdapter]) -> dict[str, str]:
             on conflict (slug) do update set
               name = excluded.name, region = excluded.region, port = excluded.port,
               website = excluded.website, report_url = excluded.report_url,
-              booking_url = excluded.booking_url, phone = excluded.phone,
+              -- keep a real reservation storefront once captured; otherwise apply the seed/fallback
+              booking_url = case when landings.booking_url like '%%/sales/' then landings.booking_url else excluded.booking_url end,
+              phone = excluded.phone,
               address = excluded.address, display_order = excluded.display_order,
               updated_at = now()
             returning id
@@ -57,6 +59,11 @@ def save_reports(db, landing_id: str, reports: list[LandingReport]) -> int:
         )
         n += 1
     return n
+
+
+def set_booking(db, landing_id: str, url: str) -> None:
+    """Upgrade a landing's booking link to the real reservation storefront scraped from its page."""
+    db.execute("update landings set booking_url = %s, updated_at = now() where id = %s", (url, landing_id))
 
 
 def last_report_date(db, landing_id: str):

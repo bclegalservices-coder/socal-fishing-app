@@ -14,7 +14,7 @@ class DaveysLocker(TeckTemplateAdapter):
     port = "Newport Beach"
     website = "https://daveyslocker.com"
     report_url = "https://www.socalfishreports.com/landings/daveys_locker.php"
-    booking_url = "https://www.socalfishreports.com/landings/daveys_locker.php"
+    booking_url = "https://www.fishingreservations.com/schedule.php?site=scfr"
     phone = "(949) 673-1434"
     address = "400 Main St, Newport Beach, CA 92661"
     display_order = 21

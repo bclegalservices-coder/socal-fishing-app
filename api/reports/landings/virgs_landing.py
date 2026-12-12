@@ -14,7 +14,7 @@ class VirgsLanding(TeckTemplateAdapter):
     port = "Morro Bay"
     website = "https://www.virgs.com"
     report_url = "https://www.socalfishreports.com/landings/virgs_landing.php"
-    booking_url = "https://www.socalfishreports.com/landings/virgs_landing.php"
+    booking_url = "https://www.fishingreservations.com/schedule.php?site=scfr"
     phone = "(805) 772-1222"
     address = "1215 Embarcadero, Morro Bay, CA 93442"
     display_order = 44

@@ -14,7 +14,7 @@ class FishermansLanding(TeckTemplateAdapter):
     port = "San Diego"
     website = "https://fishermanslanding.com"
     report_url = "https://www.sandiegofishreports.com/landings/fishermans_landing.php"
-    booking_url = "https://www.sandiegofishreports.com/landings/fishermans_landing.php"
+    booking_url = "https://fishermanslanding.fishingreservations.net/sales/"
     phone = "(619) 221-8500"
     address = "2838 Garrison St, San Diego, CA 92106"
     display_order = 10

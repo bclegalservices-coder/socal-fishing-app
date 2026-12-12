@@ -19,7 +19,7 @@ import {
   myCaptain, applyCaptain, feed as loadFeed, createPost, uploadImage, uploadAudio, postsLeftToday,
   type BitePost, type Captain,
 } from '../bite/biteApi';
-import { byBoat, withUtm, type ByBoatEntry } from '../reports/reportsApi';
+import { byBoat, type ByBoatEntry } from '../reports/reportsApi';
 
 const W = Dimensions.get('window').width;
 const MAX_SECS = 150; // 2.5 min hard cap
@@ -191,7 +191,7 @@ function PostCard({ post, match, onOpenCounts }: { post: BitePost; match?: ByBoa
           <Text style={st.dockLabel}>Today's dock count</Text>
           <Text style={st.dockText}>{match.summary || 'Counts posted'}</Text>
           <View style={st.dockActions}>
-            {match.booking_url ? <SmallBtn tone="accent" icon="calendar-outline" label="Book this boat" onPress={() => { track('book_tap', { landing: match.landing_slug, where: 'bite' }); Linking.openURL(withUtm(match.booking_url!, match.landing_slug)).catch(() => {}); }} /> : null}
+            {match.booking_url ? <SmallBtn tone="accent" icon="calendar-outline" label="Book this boat" onPress={() => { track('book_tap', { landing: match.landing_slug, where: 'bite' }); Linking.openURL(match.booking_url!).catch(() => {}); }} /> : null}
             {onOpenCounts ? <SmallBtn icon="list-outline" label="See in Counts" onPress={() => onOpenCounts(match.landing_slug)} /> : null}
           </View>
         </View>

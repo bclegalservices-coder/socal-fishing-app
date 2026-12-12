@@ -14,7 +14,7 @@ class NewportLanding(TeckTemplateAdapter):
     port = "Newport Beach"
     website = "https://newportlanding.com"
     report_url = "https://www.socalfishreports.com/landings/newport_landing.php"
-    booking_url = "https://www.socalfishreports.com/landings/newport_landing.php"
+    booking_url = "https://www.fishingreservations.com/schedule.php?site=scfr"
     phone = "(949) 675-0550"
     address = "309 Palm St, Newport Beach, CA 92661"
     display_order = 22

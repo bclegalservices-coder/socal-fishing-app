@@ -5,10 +5,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, makeStyles } from '../theme';
-import { ScreenHeader, Btn, IconButton, Note } from '../components/ui';
+import { ScreenHeader, SmallBtn, Note } from '../components/ui';
 import { ageText } from '../api';
 import { track } from '../analytics';
-import { landingsList, speciesText, withUtm, type LandingSummary } from '../reports/reportsApi';
+import { landingsList, speciesText, type LandingSummary } from '../reports/reportsApi';
 
 const openURL = (u?: string | null) => { if (u) Linking.openURL(u).catch(() => {}); };
 
@@ -30,7 +30,7 @@ function LandingCard({ l, onOpenCaptain }: { l: LandingSummary; onOpenCaptain: (
   const st = useSt();
   const has = l.boats.length > 0;
   const date = dateLabel(l.report_date);
-  const book = () => { track('book_tap', { landing: l.slug, where: 'reports' }); openURL(withUtm(l.booking_url || l.website || '', l.slug)); };
+  const book = () => { track('book_tap', { landing: l.slug, where: 'reports' }); openURL(l.booking_url || l.website || ''); };
   const call = () => { track('call_tap', { landing: l.slug, where: 'reports' }); openURL(`tel:${l.phone}`); };
 
   return (
@@ -46,12 +46,10 @@ function LandingCard({ l, onOpenCaptain }: { l: LandingSummary; onOpenCaptain: (
         {has && date ? <View style={st.datePill}><Text style={st.datePillT}>{date}</Text></View> : null}
       </View>
 
-      {(l.booking_url || l.website || l.phone) ? (
+      {(l.booking_url || l.phone) ? (
         <View style={st.actions}>
-          {(l.booking_url || l.website)
-            ? <View style={{ flex: 1 }}><Btn label="Book a trip" kind="primary" icon="calendar-outline" onPress={book} /></View>
-            : <View style={{ flex: 1 }} />}
-          {l.phone ? <IconButton icon="call-outline" label="Call the landing" onPress={call} /> : null}
+          {l.booking_url ? <SmallBtn label="Book a trip" tone="accent" icon="calendar-outline" onPress={book} /> : null}
+          {l.phone ? <SmallBtn label="Call" icon="call-outline" onPress={call} /> : null}
         </View>
       ) : null}
 
@@ -59,16 +57,18 @@ function LandingCard({ l, onOpenCaptain }: { l: LandingSummary; onOpenCaptain: (
         <View>
           {l.boats.map((b, i) => (
             <View key={`${b.boat}-${b.trip_type}-${i}`} style={st.row}>
-              <Text style={st.rBoat} numberOfLines={1}>{b.boat}</Text>
-              <View style={st.rMid}>
-                <Text style={st.rTrip} numberOfLines={1}>{[b.trip_type, b.anglers != null ? `${b.anglers} anglers` : null].filter(Boolean).join(' · ')}</Text>
-                <Text style={st.rFish} numberOfLines={2}>{speciesText(b.species) || b.raw_text || '—'}</Text>
+              <View style={st.rTop}>
+                <Text style={st.rBoat} numberOfLines={1}>{b.boat}</Text>
+                {b.captain_id ? (
+                  <Pressable onPress={() => onOpenCaptain(b.boat)} hitSlop={10} style={st.mic}>
+                    <Ionicons name="mic" size={16} color={colors.accent} />
+                  </Pressable>
+                ) : null}
               </View>
-              {b.captain_id ? (
-                <Pressable onPress={() => onOpenCaptain(b.boat)} hitSlop={10} style={st.mic}>
-                  <Ionicons name="mic" size={15} color={colors.accent} />
-                </Pressable>
+              {(b.trip_type || b.anglers != null) ? (
+                <Text style={st.rMeta}>{[b.trip_type, b.anglers != null ? `${b.anglers} anglers` : null].filter(Boolean).join(' · ')}</Text>
               ) : null}
+              <Text style={st.rFish}>{speciesText(b.species) || b.raw_text || '—'}</Text>
             </View>
           ))}
         </View>
@@ -136,12 +136,12 @@ const useSt = makeStyles((colors) => ({
   sub: { color: colors.muted, fontSize: 12, marginTop: 1 },
   datePill: { backgroundColor: colors.infoBg, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   datePillT: { color: colors.accent, fontSize: 11, fontWeight: '800' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingBottom: 12 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderTopWidth: 1, borderTopColor: colors.border },
-  rBoat: { width: 78, color: colors.text, fontSize: 13.5, fontWeight: '700' },
-  rMid: { flex: 1, minWidth: 0 },
-  rTrip: { color: colors.muted, fontSize: 11.5 },
-  rFish: { color: colors.text, fontSize: 13, lineHeight: 18, marginTop: 1, fontWeight: '500' },
-  mic: { paddingTop: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
+  row: { paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  rTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rBoat: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '800' },
+  rMeta: { color: colors.muted, fontSize: 11.5, marginTop: 1 },
+  rFish: { color: colors.text, fontSize: 13.5, lineHeight: 19, marginTop: 3, fontWeight: '500' },
+  mic: { padding: 2 },
   emptyRow: { color: colors.muted, fontSize: 13, paddingHorizontal: 12, paddingBottom: 12, paddingTop: 2 },
 }));

@@ -14,7 +14,7 @@ class MarinaDelReySportfishing(TeckTemplateAdapter):
     port = "Marina del Rey"
     website = "https://www.marinadelreysportfishing.com"
     report_url = "https://www.socalfishreports.com/landings/marina_del_rey_sportfishing.php"
-    booking_url = "https://www.socalfishreports.com/landings/marina_del_rey_sportfishing.php"
+    booking_url = "https://www.fishingreservations.com/schedule.php?site=scfr"
     phone = "(310) 822-3625"
     address = "13759 Fiji Way, Marina del Rey, CA 90292"
     display_order = 33

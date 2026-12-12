@@ -81,6 +81,8 @@ def main() -> None:
             try:
                 reports = a.collect(http, today)
                 count = store.save_reports(db, ids[a.slug], reports)
+                if a.last_booking:  # capture the landing's real reservation link when it posts trips
+                    store.set_booking(db, ids[a.slug], a.last_booking)
             except Exception as e:  # one landing never blocks the others
                 err = f"{type(e).__name__}: {str(e)[:200]}"
             last = store.last_report_date(db, ids[a.slug])
