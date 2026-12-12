@@ -37,7 +37,9 @@ export function noaaChartTiles(show: Record<ChartDetail, boolean> & { lightCircl
     // This stops land / islands / harbors from falling through to a flat color. Seafloor relief still draws on top.
     const ids = [0, 1, 2, ...details].sort((a, b) => a - b);
     // ls = light sectors (1 off, 2 on) · cs = color scheme (0 day, 2 night) · ps = symbols (1 simple, 2 paper)
-    return `${CHART_HELPER}/chart?bbox={bbox-epsg-3857}&layers=${ids.join(',')}&ls=${show.lightCircles ? 2 : 1}&cs=${night ? 2 : 0}&ps=${show.simpleSymbols ? 1 : 2}&look=${show.look ?? 'standard'}&hd=1&v=w3`;
+    // wb=2: NOAA paints the deep offshore water blue (not its default white) · wc=1: recolor every water blue to the
+    // soft baby-blue (#AADAFF), so the whole chart's water looks like it did before — now over a solid, opaque chart.
+    return `${CHART_HELPER}/chart?bbox={bbox-epsg-3857}&layers=${ids.join(',')}&ls=${show.lightCircles ? 2 : 1}&cs=${night ? 2 : 0}&ps=${show.simpleSymbols ? 1 : 2}&look=${show.look ?? 'standard'}&wb=2&wc=1&hd=1&v=w4`;
   }
   return `${NOAA_CHART_TILES}&layers=show:${[0, 1, 2, ...details].sort((a, b) => a - b).join(',')}`;
 }
