@@ -3,7 +3,7 @@
 // Works with no signal (built-in copy + last download); with signal it gets the newest rules from the server, which
 // re-checks the official CDFW pages every week and marks any rule CDFW has changed.
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Linking, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FlatList, Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -94,13 +94,13 @@ export function RegsSheet({ onClose }: { onClose: () => void }) {
           autoCorrect={false} autoCapitalize="none" returnKeyType="search" clearButtonMode="while-editing" accessibilityLabel="Search the fishing rules" />
         {q ? <Pressable onPress={() => setQ('')} hitSlop={10} accessibilityLabel="Clear search"><Ionicons name="close-circle" size={18} color={colors.muted} /></Pressable> : null}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={st.tabs} keyboardShouldPersistTaps="handled">
+      <View style={st.tabs}>
         {TABS.map((t) => (
           <Pressable key={t.key} onPress={() => { setTab(t.key); setQ(''); }} style={[st.tab, tab === t.key && !q && st.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.key }}>
             <Text style={[st.tabT, tab === t.key && !q && { color: colors.accentInk }]}>{t.label}{t.key === 'saved' && saved.size ? ` (${saved.size})` : ''}</Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </View>
       <View style={st.status}>
         <Ionicons name={online ? 'checkmark-circle' : 'cloud-offline-outline'} size={15} color={online ? colors.ok : colors.muted} />
         <Text style={st.statusT} numberOfLines={2}>
@@ -177,7 +177,7 @@ const useSt = makeStyles((colors) => ({
   x: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, backgroundColor: colors.inset, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, borderRadius: 12, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.panelSolid, paddingHorizontal: 12 },
   input: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: 8 },
-  tabs: { gap: 6, paddingVertical: 2 },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingVertical: 2 },
   tab: { minHeight: 38, paddingHorizontal: 14, borderRadius: 19, borderWidth: 1.5, borderColor: colors.border, justifyContent: 'center' },
   tabOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   tabT: { color: colors.text, fontWeight: '700', fontSize: 14 },
