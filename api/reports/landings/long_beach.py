@@ -13,7 +13,9 @@ class LongBeachSportfishing(TeckTemplateAdapter):
     region = "LA / South Bay"
     port = "Long Beach"
     website = "https://www.longbeachsportfishing.org"
-    report_url = "https://www.socalfishreports.com/landings/long_beach_sportfishing.php"
+    # Own TECK fish-count page — same table format as the network page but same-day fresh
+    # (the socalfishreports aggregate lags 1-2 days behind the landing's own site).
+    report_url = "https://www.longbeachsportfishing.org/fish-counts.php"
     booking_url = "https://longbeach.fishingreservations.net/sales/"
     phone = "(562) 432-8993"
     address = "555 Pico Ave, Long Beach, CA 90802"

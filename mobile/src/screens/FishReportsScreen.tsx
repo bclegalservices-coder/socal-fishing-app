@@ -41,7 +41,7 @@ function LandingCard({ l, onOpenCaptain }: { l: LandingSummary; onOpenCaptain: (
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={st.name} numberOfLines={1}>{l.name}</Text>
-          <Text style={st.sub} numberOfLines={1}>{has ? (l.port || '') : 'No boats in yet today'}</Text>
+          <Text style={st.sub} numberOfLines={1}>{has ? (l.port || '') : 'No recent trips'}</Text>
         </View>
         {has && date ? <View style={st.datePill}><Text style={st.datePillT}>{date}</Text></View> : null}
       </View>
@@ -73,7 +73,7 @@ function LandingCard({ l, onOpenCaptain }: { l: LandingSummary; onOpenCaptain: (
           ))}
         </View>
       ) : (
-        <Text style={st.emptyRow}>No boats have reported here yet today.</Text>
+        <Text style={st.emptyRow}>No trips reported in the last few days.</Text>
       )}
     </View>
   );

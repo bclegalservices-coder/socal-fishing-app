@@ -30,16 +30,19 @@ def _summary(species_lists: list, limit: int = 3) -> str:
     return ", ".join(f"{q} {n}" for n, q in top)
 
 
-# Latest reporting day per landing, within the last 2 days (today / yesterday), with any matched captain.
-_LATEST_ROWS = """
+# Each landing's most recent reporting day within the last 7 days (one date, never stacked), with any
+# matched captain. 7 days (not just today/yesterday) because the socalfishreports network aggregator can
+# lag a day or two behind the landings' own sites — this still shows the latest trip, clearly dated.
+_LOOKBACK_DAYS = 7
+_LATEST_ROWS = f"""
 select l.slug, lr.boat, lr.trip_type, lr.anglers, lr.species, lr.raw_text, lr.audio_url, lr.report_date,
        c.id captain_id
 from landing_reports lr
 join landings l on l.id = lr.landing_id
 left join captains c on lower(c.boat_name) = lower(lr.boat) and c.status = 'approved'
-where l.active and lr.report_date >= (current_date - 1)
+where l.active and lr.report_date >= (current_date - {_LOOKBACK_DAYS})
   and lr.report_date = (select max(x.report_date) from landing_reports x
-                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - 1))
+                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - {_LOOKBACK_DAYS}))
 order by lr.boat, lr.trip_type
 """
 
@@ -111,13 +114,13 @@ async def by_boat(pool) -> dict:
     boats: dict[str, dict] = {}
     if pool is not None:
         async with pool.connection() as conn:
-            rows = await (await conn.execute("""
+            rows = await (await conn.execute(f"""
                 select lower(lr.boat) boat_key, lr.boat, lr.trip_type, lr.anglers, lr.species, lr.report_date,
                        l.slug landing_slug, l.name landing_name, l.booking_url, l.phone
                 from landing_reports lr join landings l on l.id = lr.landing_id
-                where l.active and lr.report_date >= (current_date - 1)
+                where l.active and lr.report_date >= (current_date - {_LOOKBACK_DAYS})
                   and lr.report_date = (select max(x.report_date) from landing_reports x
-                                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - 1))
+                                        where x.landing_id = lr.landing_id and x.report_date >= (current_date - {_LOOKBACK_DAYS}))
             """)).fetchall()
         grouped: dict[str, list] = {}
         for r in rows:

@@ -14,7 +14,7 @@ class HMLanding(TeckTemplateAdapter):
     port = "San Diego"
     website = "https://www.hmlanding.com"
     report_url = "https://www.sandiegofishreports.com/landings/h&m_landing.php"
-    booking_url = "https://www.hmlanding.com/"
+    booking_url = "https://www.hmlanding.com/trip-calendar"
     phone = "(619) 222-1144"
     address = "2803 Emerson St, San Diego, CA 92106"
     display_order = 11
