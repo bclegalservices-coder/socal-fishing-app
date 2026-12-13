@@ -23,21 +23,43 @@ export type Watch = { hex: string; reg: string | null; name: string };
 export const AIR_COLORS = { spotter: '#FF5A00', circling: '#FFB300', watched: '#D53CF5', plane: '#1F2F3F', heli: '#5B6573' };
 const WATCH_KEY = 'air-watch:v1';
 
-/** Polls /air every 10 s while `on` and the app is in front. */
+/** Polls /air every 10 s while `on` and the app is in front, and smoothly dead-reckons each plane along its
+ *  heading + groundspeed between updates so they visibly glide instead of jumping every poll. */
 export function useAirTraffic(on: boolean) {
-  const [data, setData] = useState<AirData | null>(null);
+  const [raw, setRaw] = useState<AirData | null>(null);
+  const recvAt = useRef(0);                                    // Date.now() of the last fix we received
   const [active, setActive] = useState(AppState.currentState === 'active');
+  const [, setFrame] = useState(0);                            // bumped on a timer to re-render (animate) between polls
   useEffect(() => { const s = AppState.addEventListener('change', (st) => setActive(st === 'active')); return () => s.remove(); }, []);
   useEffect(() => {
     if (!on || !active) return;
     let alive = true;
-    const load = () => getJSON<AirData>('/air', { timeoutMs: 20000 }).then((r) => { if (alive) setData(r.data); }).catch(() => {});
+    const load = () => getJSON<AirData>('/air', { timeoutMs: 20000 }).then((r) => { if (alive) { recvAt.current = Date.now(); setRaw(r.data); } }).catch(() => {});
     load();
     const t = setInterval(load, 10000);
     return () => { alive = false; clearInterval(t); };
   }, [on, active]);
-  useEffect(() => { if (!on) setData(null); }, [on]);
-  return data;
+  useEffect(() => { if (!on) setRaw(null); }, [on]);
+  // Animation ticker: nudge a re-render a few times a second so the dead-reckoning below advances smoothly.
+  useEffect(() => {
+    if (!on || !active || !raw) return;
+    const t = setInterval(() => setFrame((n) => (n + 1) % 1e6), 500);
+    return () => clearInterval(t);
+  }, [on, active, raw]);
+  // Advance each plane from its last known fix: distance = groundspeed × time, along its track heading.
+  // Computed on every render (the ticker above re-renders a few times a second), so planes glide.
+  if (!raw) return null;
+  const dt = Math.min(20, Math.max(0, (Date.now() - recvAt.current) / 1000));   // s since the fix (capped for safety)
+  if (dt < 0.3) return raw;
+  const planes = raw.planes.map((p) => {
+    if (p.gs_kt == null || p.track == null || p.gs_kt < 1) return p;             // no speed/heading → leave put
+    const distNm = (p.gs_kt / 3600) * dt;
+    const rad = (p.track * Math.PI) / 180;
+    const dLat = (distNm / 60) * Math.cos(rad);
+    const dLon = (distNm / 60) * Math.sin(rad) / Math.max(0.2, Math.cos((p.lat * Math.PI) / 180));
+    return { ...p, lat: p.lat + dLat, lon: p.lon + dLon };
+  });
+  return { ...raw, planes };
 }
 
 export function useWatchList() {
