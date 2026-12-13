@@ -16,6 +16,8 @@ class LongBeachSportfishing(TeckTemplateAdapter):
     # Own TECK fish-count page — same table format as the network page but same-day fresh
     # (the socalfishreports aggregate lags 1-2 days behind the landing's own site).
     report_url = "https://www.longbeachsportfishing.org/fish-counts.php"
+    # Network page kept as a backstop: whichever source has the most recent trip date wins.
+    extra_report_urls = ["https://www.socalfishreports.com/landings/long_beach_sportfishing.php"]
     booking_url = "https://longbeach.fishingreservations.net/sales/"
     phone = "(562) 432-8993"
     address = "555 Pico Ave, Long Beach, CA 90802"
