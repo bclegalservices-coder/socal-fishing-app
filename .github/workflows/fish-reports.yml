@@ -7,9 +7,12 @@ name: Fish reports
 
 on:
   schedule:
-    # ~5 pulls a day so counts refresh as boats come in (times are Pacific Standard; ~1 hr off in summer)
-    - cron: "17 19,22 * * *"   # ~11:17 AM and ~2:17 PM Pacific
-    - cron: "17 1,4,6 * * *"   # ~5:17 PM, ~8:17 PM, ~10:17 PM Pacific
+    # SoCal counts post in the AFTERNOON/EVENING ("as of 2:30 PM"), and GitHub's cron can drift or drop runs,
+    # so we scrape densely across ~11 AM–midnight Pacific to be sure a run lands after the day's counts are up.
+    # (Times are Pacific Standard; ~1 hr off in summer. Public-repo Actions minutes are free, so frequency is fine.)
+    - cron: "17 19,21,23 * * *"     # ~11:17 AM, ~1:17 PM, ~3:17 PM Pacific
+    - cron: "17 1,3,5,7 * * *"      # ~5:17 PM, ~7:17 PM, ~9:17 PM, ~11:17 PM Pacific
+    - cron: "47 0,2,4,8 * * *"      # ~4:47 PM, ~6:47 PM, ~8:47 PM, ~12:47 AM Pacific (offset minute dodges congestion)
   workflow_dispatch:
     inputs:
       probe:
