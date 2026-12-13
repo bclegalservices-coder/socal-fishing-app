@@ -122,17 +122,24 @@ export function usePro(): ProState {
 export async function startSubscribe(): Promise<string | null> {
   const t = await token();
   if (!t) return 'Please sign in first (Me tab), then try again.';
-  if (!CHART_HELPER) return "Checkout isn't switched on yet. Please try again later.";
   try {
-    // Our own branded checkout page: the server makes the subscription and hands us a client secret; the page
-    // (tools/chart-helper-worker.js → /pro/pay) collects the card with Stripe's Payment Element. Only the Stripe
-    // client secret and publishable key go to the page (both are client-safe) — never the sign-in token.
-    const r = await fetch(`${API_URL}/pro/intent`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.client_secret || !d.publishable_key) return d.detail || "Couldn't start checkout. Please try again.";
-    const url = `${CHART_HELPER}/pro/pay#cs=${encodeURIComponent(d.client_secret)}&pk=${encodeURIComponent(d.publishable_key)}`;
-    await Linking.openURL(url);
-    return null;
+    // 1) Preferred: our own branded Payment Element page. Needs STRIPE_PUBLISHABLE_KEY + STRIPE_PRO_PRICE_ID
+    //    on the server; the page (tools/chart-helper-worker.js → /pro/pay) collects the card. Only the Stripe
+    //    client secret and publishable key go to the page (both client-safe) — never the sign-in token.
+    if (CHART_HELPER) {
+      const r = await fetch(`${API_URL}/pro/intent`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.client_secret && d.publishable_key) {
+        await Linking.openURL(`${CHART_HELPER}/pro/pay#cs=${encodeURIComponent(d.client_secret)}&pk=${encodeURIComponent(d.publishable_key)}`);
+        return null;
+      }
+    }
+    // 2) Fallback: Stripe's own hosted checkout page. Works with just STRIPE_SECRET_KEY (prices inline), so
+    //    subscribing never breaks just because the branded page isn't fully configured yet.
+    const r2 = await fetch(`${API_URL}/pro/checkout`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' });
+    const d2 = await r2.json().catch(() => ({}));
+    if (r2.ok && d2.url) { await Linking.openURL(d2.url); return null; }
+    return d2.detail || "Couldn't start checkout. Please try again.";
   } catch { return "Couldn't reach the server. Please try again."; }
 }
 

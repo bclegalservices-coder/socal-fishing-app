@@ -39,6 +39,21 @@ services:
         sync: false
       - key: STUDIO_URL
         sync: false
+      # Channel Nav Pro subscription ($4.99/mo spotter planes). Set these in the Render dashboard.
+      # PRO_WEBHOOK_SECRET = the signing secret of the "Channel Nav Pro" webhook in Stripe (whsec_…) —
+      # it is DIFFERENT from STRIPE_WEBHOOK_SECRET (the Ad Studio endpoint). Without it, Pro webhooks fail.
+      - key: PRO_WEBHOOK_SECRET
+        sync: false
+      # Needed by the in-app Subscribe page (/pro/intent): a $4.99/mo recurring Price and the publishable key.
+      - key: STRIPE_PRO_PRICE_ID
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      # Where Stripe returns people after subscribing / canceling (optional — defaults to the chart helper).
+      - key: PRO_SUCCESS_URL
+        sync: false
+      - key: PRO_CANCEL_URL
+        sync: false
   - type: web
     name: fishing-app-admin
     runtime: static
