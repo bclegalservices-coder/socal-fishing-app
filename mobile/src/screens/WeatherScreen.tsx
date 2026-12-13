@@ -323,7 +323,7 @@ function HourRow({ h, open, onPress }: { h: Hour; open: boolean; onPress: () => 
         <CondIcon hour={h} size={18} />
         <View style={[st.lvl, { flex: 1 }]}>
           <View style={[st.dot, { backgroundColor: levelColor(r.level) }]} />
-          <Text style={[st.td, { color: levelText(r.level, mode), fontWeight: '700' }]}>{r.label}</Text>
+          <Text numberOfLines={1} style={[st.td, { flex: 1, color: levelText(r.level, mode), fontWeight: '700' }]}>{r.label}</Text>
         </View>
         <Text style={[st.td, { width: 72 }]}>{arrow(h.wind_dir)} {n0(h.wind_kt)}{h.gust_kt && h.gust_kt > (h.wind_kt ?? 0) + 3 ? `g${n0(h.gust_kt)}` : ''}</Text>
         <Text style={[st.td, { width: 84 }]}>{seasText(h)}</Text>
