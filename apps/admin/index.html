@@ -57,6 +57,13 @@ button.kpi{cursor:pointer}@media (hover:hover){button.kpi:hover{border-color:#36
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}.chartbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;height:280px}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.toolbar b{font-size:22px}.toolbar select,.toolbar input{width:auto}
 .ret td{text-align:center}.ret td:first-child{text-align:left}
+.mtab td,.mtab th{padding:9px 8px}.mtab td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.mtab th.num{text-align:right}
+tr.mrow{cursor:pointer}@media(hover:hover){tr.mrow:hover>td{background:var(--panel2)}}
+.caret{display:inline-block;color:var(--muted);font-size:12px;width:14px}
+tr.exp>td{padding:0;border-bottom:0}.panel{display:none}.panel.open{display:block;padding:8px 4px 16px;border-bottom:1px solid var(--line)}
+.sub2{color:var(--muted);font-size:11px;font-weight:500}
+.trend{font-size:11px;font-weight:700}.trend.up{color:var(--ok)}.trend.down{color:var(--alert)}
+.minibars{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}.minibars .b{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:4px 9px;font-size:12px}.minibars .b b{color:var(--text)}
 #tabbar{display:none}#tabbar:empty{display:none!important}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end}
 #sheet[hidden]{display:none}
@@ -130,11 +137,12 @@ async function signIn() {
   $('#ver').onclick = async () => { const { error } = await sb.auth.verifyOtp({ email: $('#em').value.trim(), token: $('#code').value.trim(), type: 'email' }); if (error) $('#msg').textContent = error.message; else location.reload(); };
 }
 
-const TABS = { Overview: overview, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Referrals: referrals, Sponsors: sponsors, Captains: captains, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
+const TABS = { Overview: overview, Analytics: analytics, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Referrals: referrals, Sponsors: sponsors, Captains: captains, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
 // Sections, grouped like a phone settings app. On a phone: a bottom tab bar (the four you use most + More);
 // on a computer: a left sidebar. Every number card on Overview is a button that opens the section behind it.
 const GROUPS = [
   ['Today', ['Overview', 'Moderation', 'Feedback & crashes']],
+  ['Analytics', ['Analytics']],
   ['People', ['Users', 'Audience', 'Engagement']],
   ['Sponsors & ads', ['Sponsors', 'Ads & reports', 'Media kit', 'Referrals', 'Pro']],
   ['Bite News', ['Captains']],
@@ -149,6 +157,7 @@ const IC = {
   Users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>',
   Audience: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   Engagement: '<path d="M3 17l5-5 4 4 8-9"/><path d="M14 7h6v6"/>',
+  Analytics: '<path d="M5 20V9M12 20V4M19 20v-7"/><path d="M3 20h18"/>',
   Sponsors: '<path d="M3 11l14-6v14L3 13z"/><path d="M7 12.5V18a2 2 0 0 0 4 0v-3.5"/>',
   'Ads & reports': '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   'Media kit': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
@@ -374,6 +383,164 @@ async function overview(days = 90) {
   $('#rng').onchange = () => overview(+$('#rng').value);
   $('#recompute').onclick = async () => { const from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10), to = new Date().toISOString().slice(0, 10);
     $('#recompute').textContent = 'Working…'; must(await sb.rpc('refresh_metrics_range', { from_day: from, to_day: to })); overview(days); };
+}
+
+// ---------- Analytics (in-depth: every page & action, and booking by landing) ----------
+const SCREEN_LABELS = { map: 'Map', weather: 'Weather', spots: 'Spots', reports: 'Reports tab', fish_reports: 'Fish reports (page loaded)', bite_news: 'Bite News', more: 'More menu', crew: 'Crew', today: "Today's report", community_reports: 'Community · Reports', community_forum: 'Community · Forum', group_detail: 'Group detail', regs: 'Regulations', weather_history: 'Weather history', '(unknown)': '(unlabeled screen)' };
+const ACTION_LABELS_EXTRA = { app_open: 'App opened', session_end: 'Session ended', book_tap: 'Tapped “Book a trip”', call_tap: 'Tapped “Call”', landing_open: 'Opened a landing', screen_view: 'Screen view', sign_in: 'Signed in', sign_up: 'Signed up', weather_view: 'Viewed weather', weather_section: 'Opened a weather section', weather_day_open: 'Opened a weather day', weather_history_view: 'Viewed weather history', weather_extended_open: 'Opened extended forecast', tide_date_view: 'Changed tide date', boat_set: 'Set boat type', theme_changed: 'Changed theme', theme_picked: 'Picked a theme', measure_used: 'Used measure tool', today_open: "Opened Today's report", report_flagged: 'Flagged a report', catch_map_view: 'Viewed Catch Map', map_style: 'Changed map style', reroute: 'Re-routed', off_course: 'Off-course alert', air_saved: 'Saved aircraft', whale_open: 'Opened a whale sighting', whale_logged: 'Logged a whale', spots_shared: 'Shared spots', spots_deleted: 'Deleted spots', spot_hist_tap: 'Opened spot history', sci_section_tap: 'Science section tap', weather_search_pick: 'Weather search pick', trip_replay: 'Replayed a trip' };
+const pretty = (k) => String(k || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const scLabel = (k) => SCREEN_LABELS[k] || pretty(k);
+const acLabel = (k) => ACTION_LABELS_EXTRA[k] || FEATURE_NAMES[k] || pretty(k);
+const trend = (cur, prev) => { if (!prev || !cur) return ''; const d = Math.round((100 * (cur - prev)) / prev); return d === 0 ? '' : `<span class="trend ${d > 0 ? 'up' : 'down'}" title="last 30 days vs the 30 before">${d > 0 ? '▲' : '▼'}${Math.abs(d)}%</span>`; };
+let _cvN = 0; const cvId = () => 'acv' + (++_cvN);
+
+async function analytics(days = 30) {
+  clearCharts(); _cvN = 0;
+  const [full, b, ret, book, cat, rows] = await Promise.all([
+    sb.rpc('admin_analytics_full', { days }).then(must),
+    sb.rpc('admin_breakdowns', { days }).then(must),
+    sb.rpc('admin_retention', { weeks: 12 }).then((r) => r.data || []),
+    sb.rpc('admin_booking_matrix').then(must),
+    sb.rpc('admin_metrics_catalog').then(must),
+    metricsRange(days),
+  ]);
+  const s = full.snapshot || {}, fi = full.fishing || {}, co = full.community || {}, cp = full.captains || {}, bk = full.booking || {}, sp = full.sponsors || {}, mp = full.maps || {}, feat = full.features || {};
+  const tbl = (arr, h1 = 'Value', h2 = 'Count', key = 'n') => `<table><tr><th>${esc(h1)}</th><th class="num">${esc(h2)}</th></tr>${(arr || []).map((r) => `<tr><td>${esc(r.k)}</td><td class="num">${fmt(r[key])}</td></tr>`).join('') || `<tr><td colspan="2" class="muted">No data yet.</td></tr>`}</table>`;
+  const retCls = (v) => (v == null ? '' : v >= 40 ? 'good' : v >= 15 ? 'warn' : 'bad');
+  const col = (k) => rows.map((r) => Number(r.data[k]) || 0);
+  const L = rows.map((r) => r.day.slice(5));
+  const lrows = (book.landings || []).map((l, i) => {
+    const pid = `pL-${i}`;
+    return `<tr class="mrow" data-kind="landing" data-key="${esc(l.slug || '')}" data-panel="${pid}">
+      <td><b>${esc(l.k)}</b></td><td class="num">${fmt(l.book_today)}</td><td class="num">${fmt(l.book_month)}</td><td class="num"><b>${fmt(l.book_all)}</b></td>
+      <td class="num">${fmt(l.call_all)}</td><td class="num">${fmt(l.open_all)}</td><td class="num">${fmt(l.people)}</td><td class="num"><span class="caret">▸</span></td></tr>
+    <tr class="exp"><td colspan="8"><div class="panel" id="${pid}"></div></td></tr>`;
+  }).join('');
+  const metricRows = (items, kind, labelFn) => (items || []).map((it, i) => {
+    const pid = `p-${kind}-${i}`;
+    return `<tr class="mrow" data-kind="${kind}" data-key="${esc(it.k)}" data-panel="${pid}">
+      <td><b>${esc(labelFn(it.k))}</b> ${trend(it.last_30, it.prev_30)}<div class="sub2">${esc(it.k)}</div></td>
+      <td class="num">${fmt(it.today)}</td><td class="num">${fmt(it.this_month)}</td><td class="num"><b>${fmt(it.all_time)}</b></td><td class="num">${fmt(it.people)}</td>
+      <td class="num"><span class="caret">▸</span></td></tr>
+    <tr class="exp"><td colspan="6"><div class="panel" id="${pid}"></div></td></tr>`;
+  }).join('');
+  const featCards = Object.entries(feat).map(([k, v]) => kpi(k, fmt(v.events), `${fmt(v.people)} people`)).join('') || '<p class="muted">No feature events in this window yet.</p>';
+
+  $('#main').innerHTML = `<div class="toolbar"><b>Analytics</b><select id="rng" aria-label="Time window">${[7, 30, 90, 180, 365].map((d) => `<option ${d === days ? 'selected' : ''} value="${d}">Last ${d} days</option>`).join('')}</select>
+    <span class="muted">Everything the app measures, connected. “People” = unique anonymous installs. Window affects the period numbers; all-time totals are labelled.</span></div>
+
+  <div class="sec">At a glance</div>
+  <div class="kpis">
+    ${kpi('Active in the last hour', fmt(s.active_now), 'people in the app now')}
+    ${kpi('Daily active', fmt(s.dau_today), `avg ${fmt(s.dau_avg)}/day this window`)}
+    ${kpi('Weekly active', fmt(s.wau), 'last 7 days')}
+    ${kpi('Monthly active', fmt(s.mau), 'last 30 days')}
+    ${kpi('Stickiness', s.stickiness != null ? s.stickiness + '%' : '—', 'daily ÷ monthly active')}
+    ${kpi('Avg. session', s.avg_session_min != null ? s.avg_session_min + ' min' : '—', 'time in app per open')}
+    ${kpi('Sessions', fmt(s.sessions_period), `in ${days} days`)}
+    ${kpi('Signed-in share', s.signed_in_share != null ? s.signed_in_share + '%' : '—', 'of daily users')}</div>
+
+  <div class="sec">Growth</div>
+  <div class="kpis">
+    ${kpi('Installs', fmt(s.installs_total), `+${fmt(s.installs_period)} in ${days}d`, 'Audience')}
+    ${kpi('Store downloads', fmt(s.downloads_total), 'App Store + Play')}
+    ${kpi('Accounts', fmt(s.accounts_total), `+${fmt(s.accounts_period)} in ${days}d`, 'Users')}
+    ${kpi('Accounts deleted', fmt(s.accounts_deleted_total), `+${fmt(s.accounts_deleted_period)} in ${days}d`)}</div>
+  <div class="charts"><div class="chartbox"><canvas id="g1"></canvas></div><div class="chartbox"><canvas id="g2"></canvas></div><div class="chartbox"><canvas id="g3"></canvas></div></div>
+
+  <div class="sec">Comeback — do people return?</div>
+  <div class="card"><p class="muted" style="margin-top:0">Of the people who first opened the app in a week, the % who came back on day 1, in week 2, and around day 30.</p>
+  <table class="ret"><tr><th>First-open week</th><th>Installs</th><th>Day 1</th><th>Day 7–13</th><th>Day 30–36</th></tr>
+  ${(ret || []).map((r) => `<tr><td>${esc(r.cohort_week)}</td><td>${fmt(r.installs)}</td><td class="${retCls(r.d1)}">${r.d1 ?? '—'}%</td><td class="${retCls(r.d7)}">${r.d7 ?? '—'}%</td><td class="${retCls(r.d30)}">${r.d30 ?? '—'}%</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Not enough history yet.</td></tr>'}</table></div>
+
+  <div class="sec">Audience</div>
+  <div class="charts"><div class="chartbox"><canvas id="a1"></canvas></div><div class="chartbox"><canvas id="a2"></canvas></div><div class="chartbox"><canvas id="a3"></canvas></div><div class="chartbox"><canvas id="a4"></canvas></div></div>
+  <div class="grid"><div class="card"><h3>App versions</h3>${tbl(b.versions, 'Version', 'People')}</div><div class="card"><h3>Devices</h3>${tbl(b.devices, 'Device', 'People')}</div></div>
+
+  <div class="sec">Maps</div>
+  <div class="charts"><div class="chartbox"><canvas id="m1"></canvas></div><div class="chartbox"><canvas id="m2"></canvas></div></div>
+  <div class="grid"><div class="card"><h3>Most-used basemap</h3>${tbl(mp.styles, 'Map style', 'Opens')}</div><div class="card"><h3>Overlays turned on</h3>${tbl(mp.layers, 'Layer', 'Times')}</div></div>
+
+  <div class="sec">Features</div>
+  <div class="kpis">${featCards}</div>
+
+  <div class="sec">Fishing</div>
+  <div class="kpis">${kpi('Catches logged', fmt(fi.catches_total), `+${fmt(fi.catches_period)} in ${days}d`)}${kpi('Fish counted', fmt(fi.fish_period), `in ${days}d`)}${kpi('Public reports', fmt(fi.public_reports), 'on the Catch Map')}${kpi('Verified reporters', fmt(fi.verified_reporters))}</div>
+  <div class="charts"><div class="chartbox"><canvas id="f1"></canvas></div></div>
+
+  <div class="sec">Community</div>
+  <div class="kpis">${kpi('Forum posts', fmt(co.posts_total), `+${fmt(co.posts_period)} in ${days}d`)}${kpi('Comments', fmt(co.comments_period), `in ${days}d`)}${kpi('Fishing groups', fmt(co.groups_total), `+${fmt(co.groups_period)} in ${days}d`)}${kpi('Sharing now', fmt(co.sharing_now), 'boats live')}${kpi('Alert subscribers', fmt(co.alert_subscribers))}${kpi('Push devices', fmt(co.push_devices))}</div>
+
+  <div class="sec">Captains &amp; Bite News</div>
+  <div class="kpis">${kpi('Approved captains', fmt(cp.approved), `${fmt(cp.pending)} pending · ${fmt(cp.banned)} banned`, 'Captains')}${kpi('Captain applies', fmt(cp.applies_period), `in ${days}d`)}${kpi('Bite posts', fmt(cp.bite_posts_total), `+${fmt(cp.bite_posts_period)} in ${days}d`)}${kpi('Bite News opens', fmt(cp.bite_views_period), `in ${days}d`)}</div>
+
+  <div class="sec">Booking — the sponsorship number</div>
+  <div class="kpis">${kpi('“Book a trip” taps', fmt(bk.book_all), `+${fmt(bk.book_period)} in ${days}d`)}${kpi('“Call” taps', fmt(bk.call_all), `+${fmt(bk.call_period)} in ${days}d`)}${kpi('Landing opens', fmt(bk.opens_all))}${kpi('Reports tab opens', fmt(bk.reports_views_period), `in ${days}d`)}</div>
+  <div class="card"><h3>Book / Call by landing</h3>
+    ${(book.landings || []).length ? `<table class="mtab"><tr><th>Landing</th><th class="num">Book today</th><th class="num">Book month</th><th class="num">Book all-time</th><th class="num">Call all-time</th><th class="num">Opens</th><th class="num">People</th><th></th></tr>${lrows}</table>`
+      : '<p class="muted">No booking taps yet. Every Book or Call tap shows up here by landing.</p>'}
+    <p class="muted" style="font-size:12px;margin-top:8px">A <b>tap</b> = an angler was sent to that landing’s booking page or phone. Tap a landing for its full history.</p></div>
+
+  <div class="sec">Sponsors</div>
+  <div class="kpis">${kpi('Impressions', fmt(sp.impressions_period), `in ${days}d`, 'Ads & reports')}${kpi('Clicks', fmt(sp.clicks_period), `CTR ${pct(sp.clicks_period, sp.impressions_period)}`, 'Ads & reports')}${kpi('In-app sponsor taps', fmt(sp.app_taps_period), `in ${days}d`)}</div>
+  <div class="card"><h3>Served by placement (${days}d)</h3>${tbl((sp.by_placement || []).map((x) => ({ k: x.k, n: x.imp })), 'Placement', 'Impressions')}</div>
+
+  <div class="sec">Pages — opens per screen (all-time, tap to drill in)</div>
+  <div class="card"><table class="mtab"><tr><th>Page</th><th class="num">Today</th><th class="num">This month</th><th class="num">All-time</th><th class="num">People</th><th></th></tr>
+    ${metricRows(cat.screens, 'screen', scLabel) || '<tr><td colspan="6" class="muted">No page views yet.</td></tr>'}</table></div>
+
+  <div class="sec">Actions — every tap &amp; feature use (all-time, tap to drill in)</div>
+  <div class="card"><table class="mtab"><tr><th>Action</th><th class="num">Today</th><th class="num">This month</th><th class="num">All-time</th><th class="num">People</th><th></th></tr>
+    ${metricRows(cat.events, 'event', acLabel) || '<tr><td colspan="6" class="muted">No actions yet.</td></tr>'}</table></div>
+  <p class="muted" style="font-size:12px">Raw events are kept 400 days; daily rollups and monthly history are kept longer. Trends refresh hourly; snapshot cards are live.</p>`;
+
+  chart('g1', 'line', L, [{ label: 'Daily active', data: col('dau') }, { label: 'Weekly active', data: col('wau') }, { label: 'Monthly active', data: col('mau') }]);
+  chart('g2', 'bar', L, [{ label: 'New installs', data: col('new_installs') }, { label: 'New accounts', data: col('signups') }]);
+  chart('g3', 'line', L, [{ label: 'Sessions', data: col('sessions') }, { label: 'Screen views', data: col('screen_views') }]);
+  chart('a1', 'doughnut', (b.platforms || []).map((x) => x.k), [{ data: (b.platforms || []).map((x) => x.n), backgroundColor: ['#62CBE2', '#F5A524', '#3fb950', '#9aa9b8'] }]);
+  chart('a2', 'bar', (b.areas || []).map((x) => x.k), [{ label: 'People by area', data: (b.areas || []).map((x) => x.n) }], { indexAxis: 'y' });
+  chart('a3', 'bar', (b.hours || []).map((x) => `${x.k}:00`), [{ label: 'App opens by hour (Pacific)', data: (b.hours || []).map((x) => x.n) }]);
+  chart('a4', 'bar', (b.weekdays || []).map((x) => ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][x.k]), [{ label: 'Active by weekday', data: (b.weekdays || []).map((x) => x.n) }]);
+  chart('m1', 'bar', (mp.styles || []).map((x) => x.k), [{ label: 'Basemap opens', data: (mp.styles || []).map((x) => x.n) }], { indexAxis: 'y' });
+  chart('m2', 'bar', (mp.layers || []).map((x) => x.k), [{ label: 'People who used each overlay', data: (mp.layers || []).map((x) => x.u) }], { indexAxis: 'y' });
+  chart('f1', 'bar', (fi.species || []).map((x) => x.k), [{ label: 'Fish logged by species', data: (fi.species || []).map((x) => x.fish) }]);
+
+  $('#rng').onchange = () => analytics(+$('#rng').value);
+  document.querySelectorAll('tr.mrow').forEach((r) => r.addEventListener('click', () => expandRow(r)));
+}
+
+async function expandRow(r) {
+  const panel = document.getElementById(r.dataset.panel), caret = r.querySelector('.caret');
+  const open = !panel.classList.contains('open');
+  panel.classList.toggle('open', open);
+  if (caret) caret.textContent = open ? '▾' : '▸';
+  if (!open || panel.dataset.loaded) return;
+  panel.dataset.loaded = '1';
+  panel.innerHTML = '<p class="muted" style="padding:8px">Loading…</p>';
+  try {
+    if (r.dataset.kind === 'landing') renderSeriesPanel(panel, must(await sb.rpc('admin_landing_series', { p_slug: r.dataset.key })), 'landing');
+    else renderSeriesPanel(panel, must(await sb.rpc('admin_metric_series', { p_kind: r.dataset.kind, p_key: r.dataset.key })), 'metric');
+  } catch (e) { panel.innerHTML = `<p class="bad" style="padding:8px">${esc(e.message || e)}</p>`; panel.dataset.loaded = ''; }
+}
+
+function renderSeriesPanel(panel, s, mode) {
+  const daily = s.daily || [], monthly = s.monthly || [];
+  const dL = daily.map((x) => String(x.d).slice(5)), mL = monthly.map((x) => x.m);
+  const c1 = cvId(), c2 = cvId();
+  const tbl = (title, rows) => rows && rows.length ? `<div class="card" style="margin:0"><h3 style="font-size:13px">${esc(title)}</h3><table>${rows.map((x) => `<tr><td>${esc(x.k)}</td><td class="num" style="text-align:right">${fmt(x.n)}</td></tr>`).join('')}</table></div>` : '';
+  let ds1, ds2, extra = '';
+  if (mode === 'landing') {
+    const t = s.totals || {};
+    extra = `<div class="minibars"><span class="b">Book all-time <b>${fmt(t.book_all)}</b></span><span class="b">Book this month <b>${fmt(t.book_month)}</b></span><span class="b">Book today <b>${fmt(t.book_today)}</b></span><span class="b">Call all-time <b>${fmt(t.call_all)}</b></span><span class="b">Opens <b>${fmt(t.open_all)}</b></span><span class="b">People <b>${fmt(t.people)}</b></span></div>`;
+    ds1 = [{ label: 'Book taps', data: daily.map((x) => x.book) }, { label: 'Call taps', data: daily.map((x) => x.call) }];
+    ds2 = [{ label: 'Book (per month)', data: monthly.map((x) => x.book) }, { label: 'Call (per month)', data: monthly.map((x) => x.call) }];
+  } else {
+    ds1 = [{ label: 'Times', data: daily.map((x) => x.n) }, { label: 'People', data: daily.map((x) => x.people) }];
+    ds2 = [{ label: 'Times (per month)', data: monthly.map((x) => x.n) }];
+    extra = `<div class="grid" style="margin-top:10px">${tbl('By landing', s.by_landing)}${tbl('By map layer', s.by_layer)}${tbl('By platform', s.by_platform)}${tbl('By area', s.by_area)}</div>`;
+  }
+  panel.innerHTML = `<div class="charts"><div class="chartbox"><canvas id="${c1}"></canvas></div><div class="chartbox"><canvas id="${c2}"></canvas></div></div>${extra}`;
+  chart(c1, 'line', dL, ds1); chart(c2, 'bar', mL, ds2);
 }
 
 // ---------- Audience ----------

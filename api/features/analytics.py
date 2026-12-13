@@ -21,6 +21,23 @@ EVENTS = {
     "weather_view", "weather_section", "weather_day_open", "boat_set", "tide_date_view", "weather_history_view",
     "group_invite_sent", "group_ping", "group_position_sent", "group_spot_shared", "group_route_shared", "group_catch_shared",
     "group_message", "group_pin_open", "float_plan_start", "float_plan_checkin",
+    # Maps (props.style / props.layer / props.preset): which basemap & overlays anglers actually use.
+    "map_style", "chart_look", "contour_detail",
+    # Navigation beyond the basics.
+    "reroute", "auto_route", "off_course", "go_to_ended", "mpa_alert_silenced",
+    # Hoop net planner (props.kind / duration).
+    "more_hoop", "hoop_started", "hoop_drop", "hoop_pull", "hoop_ended",
+    # Spotter plane watch (props.species / from).
+    "more_spotter", "spotter_push_open", "air_plane_tap", "air_saved", "air_list_pick", "air_jump", "air_blocked",
+    # Whales.
+    "whale_open", "whale_logged",
+    # Science / ocean sections.
+    "sci_section_tap", "sci_chip_tap", "sci_push_open", "sci_inside_closed",
+    # Spots & spot history.
+    "spots_shared", "spots_deleted", "spot_hist_tap", "spot_hist_save", "spot_hist_hours", "spot_hist_goto",
+    # Weather extras, theme, trips, captains, feedback, ads, legal.
+    "weather_extended_open", "weather_search_pick", "theme_picked", "trip_replay",
+    "captain_apply", "bite_post", "feedback_sent", "ad_preview", "legal_accepted",
 }
 BLOCKED_KEYS = re.compile(r"lat|lon|lng|coord|geom|position|email|phone|name|note|text|body|address|token", re.I)
 NAME_RE = re.compile(r"^[a-z_]{2,40}$")
