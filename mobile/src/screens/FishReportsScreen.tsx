@@ -6,7 +6,7 @@ import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text
 import { Ionicons } from '@expo/vector-icons';
 import { colors, makeStyles } from '../theme';
 import { ScreenHeader, SmallBtn, Note } from '../components/ui';
-import { ageText } from '../api';
+import { ageText, readCache } from '../api';
 import { track } from '../analytics';
 import { landingsList, speciesText, type LandingSummary } from '../reports/reportsApi';
 
@@ -90,7 +90,22 @@ export function FishReportsScreen({ onOpenCaptain }: { openSlug?: { slug: string
   const load = useCallback(async () => {
     try { const r = await landingsList(); setList(r.data.landings); setCached(r.cached); setSavedAt(r.savedAt); } catch { /* keep what we had */ }
   }, []);
-  useEffect(() => { track('screen_view', { screen: 'fish_reports' }); (async () => { await load(); setLoading(false); })(); }, [load]);
+  useEffect(() => {
+    track('screen_view', { screen: 'fish_reports' });
+    let alive = true;
+    (async () => {
+      // Show the saved copy instantly ONLY if it's recent (under 2 h). Older than that, or none, → spinner
+      // until a fresh fetch lands, so stale data is never shown. Either way we always refresh.
+      const FRESH_MS = 2 * 60 * 60 * 1000;
+      const c = await readCache<{ landings: LandingSummary[] }>('landings');
+      if (alive && c && Date.now() - c.savedAt < FRESH_MS) {
+        setList(c.data.landings); setCached(true); setSavedAt(c.savedAt); setLoading(false);
+      }
+      await load();
+      if (alive) setLoading(false);
+    })();
+    return () => { alive = false; };
+  }, [load]);
 
   const groups: { region: string; items: LandingSummary[] }[] = [];
   for (const l of list) {

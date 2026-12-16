@@ -298,6 +298,34 @@ async function glyphs(u) {
   return new Response(null, { status: 204 });
 }
 
+// GitHub's own `schedule:` cron drops/delays runs, so the fish-report scrape can miss a day.
+// Fix: Cloudflare's cron IS reliable, so we use it to TRIGGER the existing GitHub scraper on demand.
+// (A workflow_dispatch run starts immediately and is NOT subject to the scheduled-cron drop problem.)
+// Needs a secret GH_TOKEN — a fine-grained GitHub token with "Actions: Read and write" on this repo —
+// set in this Worker's Settings → Variables and Secrets. If no token is set, this quietly does nothing.
+const GH_REPO = 'bclegalservices-coder/socal-fishing-app';
+const REPORTS_WORKFLOW = 'fish-reports.yml';
+async function maybeTriggerReports(event, env) {
+  if (!env || !env.GH_TOKEN) return;                       // not configured yet → do nothing
+  const now = new Date((event && event.scheduledTime) || Date.now());
+  // This Worker's cron fires every 10 min; act only on the top-of-hour tick → at most one scrape per hour.
+  if (now.getUTCMinutes() >= 10) return;
+  // SoCal landings post the day's counts in the afternoon/evening. Scrape hourly ~11 AM–midnight Pacific
+  // (that's 19:00–08:00 UTC during PST). Outside that window there's nothing new to pull.
+  const h = now.getUTCHours();
+  if (!(h >= 19 || h <= 8)) return;
+  await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${REPORTS_WORKFLOW}/dispatches`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${env.GH_TOKEN}`,
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'channelnav-scheduler',
+    },
+    body: JSON.stringify({ ref: 'main' }),
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const u = new URL(request.url);
@@ -459,5 +487,7 @@ body{margin:0;background:var(--cream);color:var(--ink);font-family:-apple-system
   // Add a Cron Trigger "*/10 * * * *" to this Worker (Settings → Triggers) and it pings the API every 10 minutes.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(fetch(KEEP_AWAKE, { headers: { 'user-agent': 'channelnav-keepawake' } }).catch(() => {}));
+    // Also trigger the fish-report scrape on Cloudflare's reliable clock (see maybeTriggerReports above).
+    ctx.waitUntil(maybeTriggerReports(event, env).catch(() => {}));
   },
 };

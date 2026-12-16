@@ -5,6 +5,7 @@ import * as Location from 'expo-location';
 import { adPreviewOn, getAd, loadAdPreview, setCouponOpener, type Ad } from './src/ads/ads';
 import { CouponSheet, SponsorIntro } from './src/ads/Sponsor';
 import { loadActive } from './src/storage';
+import { landingsList, byBoat } from './src/reports/reportsApi';
 import { installCrashReporter, installFetchTimeout, setErrorScreen } from './src/errors';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { SafetyNotice } from './src/components/SafetyNotice';
@@ -61,6 +62,8 @@ function AppInner() {
   const [openGroup, setOpenGroup] = useState<{ id: string | null; at: number } | null>(null);
   // If I'm still sharing with a group (or on a float plan) after a restart, resume background updates.
   useEffect(() => { sharingActive().then((on) => { if (on) startShareUpdates(); }).catch(() => {}); }, []);
+  // Prefetch Fish reports on launch so the tab is ready (and its cache fresh) by the time it's opened.
+  useEffect(() => { landingsList().catch(() => {}); byBoat().catch(() => {}); }, []);
   // Tapping a group notification: "Come to me" → map with Go To running; invites/overdue → My groups.
   useEffect(() => setupGroupNotifications((o) => {
     if (o.type === 'goto') { goToOnMap(o.lat, o.lon, o.label); track('group_pin_open', { kind: o.kind, from: 'push' }); }

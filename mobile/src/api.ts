@@ -27,6 +27,17 @@ export async function getJSON<T>(path: string, opts: { cacheKey?: string; timeou
   }
 }
 
+/** Read the last saved copy for a cacheKey without hitting the network (null if none). Lets a screen show
+ *  its previous data instantly on open — the CALLER decides whether it's recent enough to display. */
+export async function readCache<T>(cacheKey: string): Promise<Result<T> | null> {
+  try {
+    const raw = await AsyncStorage.getItem(`cache:${cacheKey}`);
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    return { data: j.data as T, cached: true, savedAt: j.savedAt };
+  } catch { return null; }
+}
+
 export function ageText(iso?: string | null, nowMs = Date.now()): string {
   if (!iso) return 'time unknown';
   const h = (nowMs - new Date(iso).getTime()) / 3_600_000;
