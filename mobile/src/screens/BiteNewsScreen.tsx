@@ -16,7 +16,7 @@ import { ScreenHeader, Sheet, Btn, SmallBtn, Card, Note } from '../components/ui
 import { ageText } from '../api';
 import { track } from '../analytics';
 import {
-  myCaptain, applyCaptain, feed as loadFeed, createPost, uploadImage, uploadAudio, postsLeftToday,
+  myCaptain, applyCaptain, cancelCaptainChange, feed as loadFeed, createPost, uploadImage, uploadAudio, postsLeftToday,
   type BitePost, type Captain,
 } from '../bite/biteApi';
 import { byBoat, type ByBoatEntry } from '../reports/reportsApi';
@@ -61,7 +61,18 @@ export function BiteNewsScreen({ onOpenCounts }: { onOpenCounts?: (slug: string)
           <View style={{ height: 8 }} />
           <Btn label="Edit my boat profile" onPress={() => setSetupOpen(true)} /></Card>
       ) : captain.status === 'banned' ? null : (
-        <Btn label="Post a report" kind="primary" icon="add-circle-outline" onPress={() => setComposeOpen(true)} />
+        <View style={{ gap: 8 }}>
+          <Btn label="Post a report" kind="primary" icon="add-circle-outline" onPress={() => setComposeOpen(true)} />
+          <Btn label="Edit boat profile" icon="create-outline" onPress={() => setSetupOpen(true)} />
+          {captain.pending_changes ? (
+            <Card tone="warn"><Text style={st.ctaTitle}>Profile changes waiting for approval</Text>
+              <Note>Your current profile stays up until Channel Nav approves the update. You'll get a notification.</Note>
+              <View style={{ height: 8 }} />
+              <Btn label="Cancel this change" onPress={async () => { try { setCaptain(await cancelCaptainChange()); } catch (e: any) { Alert.alert('Could not cancel', e?.message || String(e)); } }} /></Card>
+          ) : captain.change_note ? (
+            <Card><Text style={st.ctaTitle}>Your last profile change wasn't approved</Text><Note>{captain.change_note}</Note></Card>
+          ) : null}
+        </View>
       )}
     </View>
   );
@@ -203,11 +214,14 @@ function PostCard({ post, match, onOpenCounts }: { post: BitePost; match?: ByBoa
 
 function SetupSheet({ captain, onClose, onSaved }: { captain: Captain | null; onClose: () => void; onSaved: (c: Captain) => void }) {
   const st = useSt();
-  const [boat, setBoat] = useState(captain?.boat_name ?? '');
-  const [name, setName] = useState(captain?.captain_name ?? '');
-  const [port, setPort] = useState(captain?.home_port ?? '');
+  // Start from any change that's already waiting for approval, so the captain edits on top of it.
+  const pend = captain?.pending_changes ?? null;
+  const approved = captain?.status === 'approved';
+  const [boat, setBoat] = useState(pend?.boat_name ?? captain?.boat_name ?? '');
+  const [name, setName] = useState((pend && 'captain_name' in pend ? pend.captain_name : captain?.captain_name) ?? '');
+  const [port, setPort] = useState((pend && 'home_port' in pend ? pend.home_port : captain?.home_port) ?? '');
   const [logoUri, setLogoUri] = useState<string | null>(null);
-  const [logoUrl, setLogoUrl] = useState<string | null>(captain?.logo_path ?? null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(pend?.logo_path ?? captain?.logo_path ?? null);
   const [busy, setBusy] = useState(false);
 
   const pickLogo = async () => {
@@ -224,7 +238,8 @@ function SetupSheet({ captain, onClose, onSaved }: { captain: Captain | null; on
       let url = logoUrl;
       if (logoUri) url = await uploadImage(logoUri, 'logo');
       const c = await applyCaptain(boat.trim(), name.trim(), port.trim(), url);
-      track('captain_apply');
+      track('captain_apply', approved ? { edit: true } : undefined);
+      if (approved && c.pending_changes) Alert.alert('Sent for approval', "Your changes go live as soon as Channel Nav approves them. Your current profile stays up until then.");
       onSaved(c);
     } catch (e: any) {
       Alert.alert('Could not save', e?.message || String(e));
@@ -249,8 +264,9 @@ function SetupSheet({ captain, onClose, onSaved }: { captain: Captain | null; on
           <Text style={st.label}>CAPTAIN NAME</Text>
           <TextInput value={name} onChangeText={setName} placeholder="e.g. Capt. Mike R." placeholderTextColor={colors.faint} autoCorrect={false} autoCapitalize="words" style={st.input} />
           <View style={{ height: 12 }} />
-          <Btn label={busy ? 'Saving…' : captain ? 'Save changes' : 'Submit for approval'} kind="primary" disabled={busy} onPress={save} />
-          {!captain ? <Note>New captains are reviewed before the first post goes live.</Note> : null}
+          <Btn label={busy ? 'Saving…' : approved ? 'Submit changes for approval' : captain ? 'Save changes' : 'Submit for approval'} kind="primary" disabled={busy} onPress={save} />
+          {!captain ? <Note>New captains are reviewed before the first post goes live.</Note>
+            : approved ? <Note>Changes are reviewed by Channel Nav before they go live. Your current profile stays up until then.</Note> : null}
         </Sheet>
       </View>
     </KeyboardAvoidingView>

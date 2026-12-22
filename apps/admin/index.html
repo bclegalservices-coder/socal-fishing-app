@@ -296,14 +296,31 @@ async function captains() {
     banned: '<span class="pill bad">Banned</span>',
   }[s] || esc(s));
   const pend = rows.filter((c) => c.status === 'pending').length;
+  const changes = rows.filter((c) => c.pending_changes);
+  const logo = (u, size = 56) => u ? `<img src="${esc(u)}" alt="" style="width:${size}px;height:${size}px;border-radius:10px;object-fit:cover;background:#0C1B29">` : `<div class="muted" style="width:${size}px;height:${size}px;border-radius:10px;border:1px dashed #2a3f52;display:flex;align-items:center;justify-content:center;font-size:11px">no logo</div>`;
+  // Dec 21: an approved captain's edits wait here until you approve them — the live listing doesn't change until then.
+  const changeCard = (c) => {
+    const ch = c.pending_changes || {};
+    const field = (label, key) => {
+      const live = c[key] || '—', has = Object.prototype.hasOwnProperty.call(ch, key), want = has ? (ch[key] || '—') : live;
+      return `<tr><td class="muted">${label}</td><td>${esc(live)}</td><td>${has ? `<b style="color:var(--warnc)">${esc(want)}</b>` : `<span class="muted">${esc(want)}</span>`}</td></tr>`;
+    };
+    return `<div class="card warn"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <div><b>${esc(c.boat_name)}</b> <span class="muted">· ${esc(c.email || '')} · sent ${esc(ago(c.pending_at))}</span></div>
+      <div style="white-space:nowrap"><button class="act primary" data-chg="${esc(c.id)}" data-ok="1">Approve changes</button> <button class="act" data-chg="${esc(c.id)}" data-ok="0">Decline…</button></div></div>
+      <div style="display:flex;gap:18px;align-items:center;margin:10px 0"><div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:4px">LIVE NOW</div>${logo(c.logo_path)}</div>
+      <div style="font-size:20px" class="muted">→</div><div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:4px">REQUESTED</div>${logo(ch.logo_path || c.logo_path)}${ch.logo_path ? '<div style="font-size:11px;color:var(--warnc)">new logo</div>' : ''}</div></div>
+      <table><tr><th></th><th>Live now</th><th>Requested</th></tr>${field('Boat name', 'boat_name')}${field('Captain', 'captain_name')}${field('Home port', 'home_port')}</table></div>`;
+  };
   $('#main').innerHTML = `<h2>Bite News captains</h2>
-  <p class="muted">Approve a captain and they can post to SoCal Bite News from the app (caption + up to 5 photos, max 3/day). Ban to hide them and all their posts at once. Captains apply in the app → Bite News → “Become a captain”.</p>
+  <p class="muted">Approve a captain and they can post to SoCal Bite News from the app (caption + up to 5 photos, max 3/day). Ban to hide them and all their posts at once. Captains apply in the app → Bite News → “Become a captain”. Approved captains can edit their boat profile (logo, names, port) — those edits wait here for your OK, and you get a push when one comes in.</p>
   ${pend ? `<div class="card warn"><b>${pend}</b> captain${pend > 1 ? 's' : ''} waiting for approval.</div>` : ''}
+  ${changes.length ? `<h3>Profile changes waiting for approval (${changes.length})</h3>${changes.map(changeCard).join('')}` : ''}
   <div class="card"><table><tr><th>Boat</th><th>Captain</th><th>Status</th><th>Posts</th><th></th></tr>
   ${rows.map((c) => `<tr>
     <td><div style="display:flex;align-items:center;gap:10px">${c.logo_path ? `<img src="${esc(c.logo_path)}" alt="" style="width:40px;height:40px;border-radius:8px;object-fit:cover;background:#0C1B29">` : ''}<div><b>${esc(c.boat_name)}</b><div class="muted">${esc(c.home_port || '')}</div></div></div></td>
     <td>${esc(c.captain_name || '—')}<div class="muted">${esc(c.email || '')}</div></td>
-    <td>${pill(c.status)}</td>
+    <td>${pill(c.status)}${c.pending_changes ? ' <span class="pill warn">change waiting</span>' : ''}</td>
     <td>${fmt(c.posts_total)}<div class="muted">${fmt(c.posts_today)} today</div></td>
     <td style="text-align:right;white-space:nowrap">
       ${c.status !== 'approved' ? `<button class="act primary" data-cap="${esc(c.id)}" data-st="approved">${c.status === 'banned' ? 'Un-ban' : 'Approve'}</button>` : ''}
@@ -315,6 +332,14 @@ async function captains() {
     if (b.dataset.st === 'banned' && !confirm('Ban/decline this captain? Their posts are hidden immediately.')) return;
     b.disabled = true;
     try { must(await sb.rpc('captain_set_status', { captain: b.dataset.cap, new_status: b.dataset.st })); captains(); }
+    catch (e) { alert(e.message || e); b.disabled = false; }
+  }));
+  document.querySelectorAll('[data-chg]').forEach((b) => (b.onclick = async () => {
+    const ok = b.dataset.ok === '1';
+    let note = null;
+    if (!ok) { note = prompt('Why are you declining? The captain sees this message (e.g. "Boat name must match your landing listing").', ''); if (note === null) return; }
+    b.disabled = true;
+    try { must(await sb.rpc('admin_captain_change', { captain: b.dataset.chg, approve: ok, note })); captains(); }
     catch (e) { alert(e.message || e); b.disabled = false; }
   }));
 }
@@ -680,17 +705,43 @@ async function mediaKit() {
   $('#mkSave').onclick = () => { const o = {}; document.querySelectorAll('[data-k]').forEach((el) => (o[el.dataset.k] = el.value)); localStorage.setItem('media-kit', JSON.stringify(o)); mediaKit(); };
 }
 
-// ---------- Referrals (booking taps the app sends to landings — the sponsorship-proof number) ----------
-async function referrals() {
-  clearCharts();
-  const r = must(await sb.rpc('admin_referrals', { days: 30 }));
-  const rows = r.by_landing || [];
-  $('#main').innerHTML = `<h2>Referrals <span class="muted">— booking taps the app sent to landings (last 30 days)</span></h2>
-  <div class="kpis">${kpi('Book taps', fmt(r.book_taps))}${kpi('Call taps', fmt(r.call_taps))}${kpi('Landing opens', fmt(r.landing_opens))}${kpi('Reports tab opens', fmt(r.reports_views))}${kpi('Bite News opens', fmt(r.bite_views))}</div>
-  <div class="card"><h3>By landing</h3>${rows.length ? `<table><tr><th>Landing</th><th>Book taps</th><th>Call taps</th><th>People</th></tr>
-    ${rows.map((x) => `<tr><td>${esc(x.k)}</td><td>${fmt(x.books)}</td><td>${fmt(x.calls)}</td><td>${fmt(x.people)}</td></tr>`).join('')}</table>`
-    : '<p class="muted">No booking taps yet. Once anglers tap Book or Call in the app, every tap shows up here, grouped by landing.</p>'}</div>
-  <div class="card"><p class="muted" style="font-size:12.5px">A <b>tap</b> means an angler tapped Book or Call in the app and was sent to that landing — this is the number to show sponsors, because it proves the traffic Channel Nav drives. Whether they finished a reservation happens on the landing's own website; the Book links carry a <code>utm_source=channelnav</code> tag so a landing can confirm that traffic in its own analytics.</p></div>`;
+// ---------- Referrals (booking taps the app sends to each landing — the sponsorship-proof number) ----------
+// Dec 21: any period (incl. this month / last month for invoicing), every landing listed (even 0), split by where the
+// tap happened (Fish reports card vs. Bite News post), a daily chart, and a CSV download for sponsor pitches.
+let refPeriod = '30', refFrom = '', refTo = '';
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+async function referrals(period = refPeriod) {
+  clearCharts(); refPeriod = period;
+  const now = new Date(), args = {};
+  if (period === 'this_month') { args.start_day = ymd(new Date(now.getFullYear(), now.getMonth(), 1)); args.end_day = ymd(now); }
+  else if (period === 'last_month') { args.start_day = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)); args.end_day = ymd(new Date(now.getFullYear(), now.getMonth(), 0)); }
+  else if (period === 'custom' && refFrom && refTo) { args.start_day = refFrom; args.end_day = refTo; }
+  else args.days = Number(period) || 30;
+  const r = must(await sb.rpc('admin_referrals', args));
+  const rows = r.by_landing || [], total = r.book_taps || 0;
+  const opts = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months'], ['this_month', 'This month'], ['last_month', 'Last month'], ['custom', 'Custom dates…']];
+  $('#main').innerHTML = `<div class="toolbar"><b>Referrals</b><select id="refp" aria-label="Period">${opts.map(([v, t]) => `<option value="${v}" ${v === period ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <span id="refc" style="display:${period === 'custom' ? 'contents' : 'none'}"><input type="date" id="reff" value="${esc(refFrom || r.from)}"><input type="date" id="reft" value="${esc(refTo || r.to)}"><button class="act" id="refgo">Show</button></span>
+    <button class="act" id="refcsv">Download CSV</button></div>
+  <h2>Referrals <span class="muted">— anglers the app sent to each landing · ${esc(r.from)} to ${esc(r.to)} (${fmt(r.days)} days)</span></h2>
+  <div class="kpis">${kpi('Book taps', fmt(total))}${kpi('People who tapped Book', fmt(r.book_people))}${kpi('Call taps', fmt(r.call_taps))}${kpi('Fish reports opens', fmt(r.reports_views))}${kpi('Bite News opens', fmt(r.bite_views))}</div>
+  ${(r.daily || []).length ? '<div class="charts"><div class="chartbox"><canvas id="refchart"></canvas></div></div>' : ''}
+  <div class="card"><h3>By landing <span class="muted">— most Book taps first</span></h3>
+    <table><tr><th>Landing</th><th>Region</th><th>Book taps</th><th>Share</th><th>People</th><th>From Fish reports</th><th>From Bite News</th><th>Call taps</th></tr>
+    ${rows.map((x) => `<tr><td><b>${esc(x.k)}</b></td><td class="muted">${esc(x.region || '—')}</td><td><b>${fmt(x.books)}</b></td><td>${pct(x.books, total)}</td><td>${fmt(x.book_people)}</td><td>${fmt(x.books_reports)}</td><td>${fmt(x.books_bite)}</td><td>${fmt(x.calls)}</td></tr>`).join('')}</table>
+    ${total ? '' : '<p class="muted">No Book taps in this period yet. Every tap on "Book a trip" (Fish reports) or "Book this boat" (Bite News) shows up here under its landing.</p>'}</div>
+  <div class="card"><p class="muted" style="font-size:12.5px"><b>Book taps</b> = times anglers tapped Book and were sent to that landing's booking page. <b>People</b> = different phones that tapped (one angler tapping 3 times counts once) — the fairest number to quote a sponsor. <b>Share</b> = that landing's slice of all Book taps. Whether they finished a reservation happens on the landing's website; the links carry a <code>utm_source=channelnav</code> tag so a landing can confirm the traffic in its own analytics. Numbers are anonymous (no names or personal data).</p></div>`;
+  const daily = r.daily || [];
+  if (daily.length) chart('refchart', 'bar', daily.map((d) => d.d.slice(5)), [{ label: 'Book taps per day', data: daily.map((d) => d.books) }, { label: 'Call taps per day', data: daily.map((d) => d.calls) }]);
+  $('#refp').onchange = (e) => { const v = e.target.value; if (v === 'custom') { refPeriod = 'custom'; $('#refc').style.display = 'contents'; } else referrals(v); };
+  $('#refgo').onclick = () => { refFrom = $('#reff').value; refTo = $('#reft').value; if (refFrom && refTo) referrals('custom'); };
+  $('#refcsv').onclick = () => {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [['landing', 'region', 'book_taps', 'share_pct', 'people', 'from_fish_reports', 'from_bite_news', 'call_taps'].join(',')]
+      .concat(rows.map((x) => [q(x.k), q(x.region), x.books, total ? ((100 * x.books) / total).toFixed(1) : 0, x.book_people, x.books_reports, x.books_bite, x.calls].join(',')));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    a.download = `channelnav-referrals-${r.from}-to-${r.to}.csv`; a.click();
+  };
 }
 
 // ---------- Users ----------

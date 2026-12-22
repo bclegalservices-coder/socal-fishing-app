@@ -9,6 +9,11 @@ export type CaptainStatus = 'pending' | 'approved' | 'banned';
 export type Captain = {
   id: string; user_id: string; boat_name: string; captain_name: string | null;
   home_port: string | null; logo_path: string | null; status: CaptainStatus;
+  /** Dec 21: edits by an approved captain wait here until an admin OKs them (the live listing doesn't change). */
+  pending_changes?: { boat_name?: string; captain_name?: string | null; home_port?: string | null; logo_path?: string } | null;
+  pending_at?: string | null;
+  /** Why the last change was declined (shown to the captain until they submit again). */
+  change_note?: string | null;
 };
 export type BitePost = {
   id: string; caption: string; photo_paths: string[]; audio_path: string | null;
@@ -26,9 +31,16 @@ export async function myCaptain(): Promise<Captain | null> {
   return (data as Captain) ?? null;
 }
 
-/** Apply as a captain, or update my boat profile. First time → pending. */
+/** Apply as a captain, or update my boat profile. First time → pending. Approved captains' edits wait for admin OK. */
 export async function applyCaptain(boat: string, captain: string, port: string, logoUrl: string | null): Promise<Captain> {
   const { data, error } = await supabase.rpc('captain_apply', { boat, capt: captain || null, port: port || null, logo: logoUrl });
+  if (error) throw error;
+  return data as Captain;
+}
+
+/** Withdraw a profile change that's still waiting for approval. */
+export async function cancelCaptainChange(): Promise<Captain> {
+  const { data, error } = await supabase.rpc('captain_cancel_change');
   if (error) throw error;
   return data as Captain;
 }

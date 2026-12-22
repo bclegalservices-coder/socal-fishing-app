@@ -36,6 +36,16 @@ DEEP_COLOR = 0.15          # extra smoothing ≈ 0.12 × depth for colors
 DEEP_SHADE = 0.25          # ≈ 0.35 × depth for light & shadow
 DEEP_LINE = 0.10           # ≈ 0.16 × depth for contour lines
 FILL_HOLES = True          # v6: fill pinhole no-data inside surveys
+# v7 (Dec 21): smooth by DATA QUALITY instead of depth alone. v6 blurred all deep water — fine for NOAA's sparse
+# "triangle" areas, but it also washed out real multibeam surveys on steep islands (Catalina's walls drop to 300 m+
+# a few hundred yards off the beach). NOAA's BlueTopo files carry an uncertainty for every pixel: real surveys have a
+# small one, filled-in areas between scattered soundings a big one. We compare it to the uncertainty a good modern
+# survey would have at that depth (IHO order 1: √(0.5² + (0.013·depth)²)) → "uncertainty ratio". Ratio ≤ TRUST_LO =
+# trusted survey (kept sharp at any depth); ≥ TRUST_HI = sparse / filled-in (gets the full v6 deep smoothing);
+# in between, a blend. No uncertainty known → treated as before (v6).
+QUALITY = True
+TRUST_LO = 1.5
+TRUST_HI = 4.0
 SIG_CAP = MARGIN / 3       # px: never smooth wider than the margin read around the square (no seams)
 
 ZF_NEAR, ZF_MID, ZF_FAR = 5.0, 5.5, 8.0   # relief height exaggeration: zoom ≥ 15 · 13–14 · farther out
@@ -56,7 +66,8 @@ DEPTH_COLORS = np.array([
 # Oct 30 (Map Studio): every look setting above can be overridden by a "style" — a plain dict with the same names
 # (COLORS = 10 hex colors for DEPTH_STOPS_FT). Map Studio makes one; Send to app saves it; the HD builder draws with it.
 STYLE_KEYS = ("CELLS", "SHADE_CELLS", "LINE_CELLS", "DEEP_COLOR", "DEEP_SHADE", "DEEP_LINE", "FILL_HOLES", "ZF_NEAR", "ZF_MID",
-              "ZF_FAR", "LIGHT_ALT", "SHADE_GAIN", "SHADE_MIN", "SHADE_MAX", "DEEP_LIGHT", "LINE_WIDTH", "LINE_ALPHA", "LINES", "LABELS")
+              "ZF_FAR", "LIGHT_ALT", "SHADE_GAIN", "SHADE_MIN", "SHADE_MAX", "DEEP_LIGHT", "LINE_WIDTH", "LINE_ALPHA", "LINES", "LABELS",
+              "QUALITY", "TRUST_LO", "TRUST_HI")
 
 
 def _hex(c: str) -> list:
@@ -147,10 +158,20 @@ def depth_rgb(depth_ft: np.ndarray, colors: list | None = None) -> np.ndarray:
     return rgb
 
 
+def trust_from_ratio(ratio: np.ndarray | None, shape: tuple, st: dict) -> np.ndarray:
+    """0..1 per pixel: 1 = trusted survey (keep sharp), 0 = sparse / filled-in or unknown (smooth like v6)."""
+    if ratio is None or not st["QUALITY"]:
+        return np.zeros(shape, np.float64)
+    lo, hi = float(st["TRUST_LO"]), max(float(st["TRUST_HI"]), float(st["TRUST_LO"]) + 0.01)
+    t = np.clip((hi - ratio) / (hi - lo), 0.0, 1.0)
+    return np.where(np.isfinite(t), t, 0.0)
+
+
 def draw(dem_m: np.ndarray, res_m: np.ndarray | None, z: int, lat: float, pad: int, lines: bool = True,
-         style: dict | None = None) -> np.ndarray | None:
+         style: dict | None = None, ratio: np.ndarray | None = None) -> np.ndarray | None:
     """RGBA READ×READ for one map square. dem_m / res_m: (READ + 2·pad)² arrays (elevation m, negative = water,
-    NaN = no data; survey cell size in m). None = nothing to draw."""
+    NaN = no data; survey cell size in m). ratio (v7, optional): uncertainty ratio per pixel (see QUALITY).
+    None = nothing to draw."""
     n = READ
     core = (slice(pad, pad + n), slice(pad, pad + n))
     water_full = np.isfinite(dem_m) & (dem_m < 0)
@@ -172,6 +193,10 @@ def draw(dem_m: np.ndarray, res_m: np.ndarray | None, z: int, lat: float, pad: i
     raw = np.where(np.isfinite(dem_m), dem_m, np.nan)
     from scipy import ndimage
     dep = ndimage.gaussian_filter(np.clip(-fill_nearest(raw.astype(np.float64)), 0, None), 6, mode="nearest")   # m
+    # v7: deep-water smoothing only where the data isn't a trusted survey (dep = depth that drives the smoothing)
+    if ratio is not None and st["QUALITY"]:
+        trust = ndimage.gaussian_filter(trust_from_ratio(ratio, dem_m.shape, st), 4, mode="nearest")   # soft edges between the two
+        dep = dep * (1.0 - trust)
     res_m = np.where(np.isfinite(res_m), res_m, 8.0)
     smooth = smooth_by_resolution(raw, np.maximum(res_m, st["DEEP_COLOR"] * dep), pxm, cells=st["CELLS"])          # colors
     relief = smooth_by_resolution(raw, np.maximum(res_m, st["DEEP_SHADE"] * dep), pxm, cells=st["SHADE_CELLS"])   # light & shadow

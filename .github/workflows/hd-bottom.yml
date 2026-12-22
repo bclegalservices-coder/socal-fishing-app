@@ -1,0 +1,83 @@
+# HD bottom (Dec 21) — one place to preview, build or undo the HD bottom seafloor map.
+#   preview → draws real spots (Catalina, San Clemente, a northern-island reference…) the way the app shows them now
+#             and the new way, side by side, into one picture (download it under "Artifacts" on the run page).
+#             The app doesn't change.
+#   build   → draws the new HD bottom. Long: each run works ~5 hours, then starts the next run by itself until the
+#             whole map is done. The app keeps showing the current HD bottom until an area is completely finished.
+#   undo    → points the app back at the previous look (v6). Nothing is redrawn; takes a minute.
+name: HD bottom
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "preview (picture only) · build (draw the new map) · undo (back to the previous look)"
+        type: choice
+        options: [preview, build, undo]
+        default: preview
+      area:
+        description: "both = Catalina pilot (sharpest) + all of SoCal (San Clemente, the other islands)"
+        type: choice
+        options: [both, pilot, socal]
+        default: both
+permissions:
+  contents: read
+  actions: write          # lets a build start its own next run
+concurrency:
+  group: hd-bottom
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        working-directory: api
+    env:
+      STORAGE: r2
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      PUBLIC_DATA_URL: ${{ secrets.PUBLIC_DATA_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - run: pip install -r requirements.txt -r requirements-pipeline.txt
+      - name: HD bottom — ${{ inputs.task }} (${{ inputs.area }})
+        run: |
+          START=$(date +%s)
+          left() { echo $(( 320 - ($(date +%s) - START) / 60 )); }
+          case "${{ inputs.task }}" in
+            preview)
+              python -m ocean.jobs bottomhd-preview ;;
+            undo)
+              [ "${{ inputs.area }}" != "socal" ] && python -m ocean.jobs bottomhd-restore-v6 --area pilot
+              [ "${{ inputs.area }}" != "pilot" ] && python -m ocean.jobs bottomhd-restore-v6 --area socal
+              true ;;
+            build)
+              if [ "${{ inputs.area }}" != "socal" ]; then
+                BOTTOMHD_BUDGET_MIN=$(left) python -m ocean.jobs bottomhd --area pilot
+                if [ -f bottomhd-continue.txt ]; then echo "AGAIN=1" >> "$GITHUB_ENV"; exit 0; fi
+              fi
+              if [ "${{ inputs.area }}" != "pilot" ]; then
+                if [ "$(left)" -lt 15 ]; then echo "AGAIN=1" >> "$GITHUB_ENV"; exit 0; fi
+                BOTTOMHD_BUDGET_MIN=$(left) python -m ocean.jobs bottomhd-socal
+                if [ -f bottomhd-continue.txt ]; then echo "AGAIN=1" >> "$GITHUB_ENV"; fi
+              fi ;;
+          esac
+      - name: Keep going (the next run picks up where this one stopped)
+        if: env.AGAIN == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run hd-bottom.yml --ref "${{ github.ref_name }}" -f task=build -f area=${{ inputs.area }}
+      - name: Save the preview picture
+        if: inputs.task == 'preview'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd-bottom-preview
+          path: api/bottomhd-preview.png
+          if-no-files-found: warn

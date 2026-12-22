@@ -44,7 +44,7 @@ AREA_ZOOMS = {"pilot": (11, 16), "socal": (10, 14)}
 CACHE_GB = 6.0               # survey files kept on the build machine between blocks
 TOP_Z, MAX_Z = 11, 16
 OVERVIEW_Z = 6               # Oct 30: zoomed-out squares down to this zoom, so HD bottom shows the moment it's switched on
-HD_VERSION = "v6"            # Oct 30: deep-water triangles smoothed (hdrender DEEP_*). v5 = Oct 29: smooth seafloor, no survey "boxes" (see hdrender.py). v4 = Oct 24 lines
+HD_VERSION = "v7"            # Dec 21: smoothing by data quality (NOAA uncertainty), so real surveys stay sharp in deep water (Catalina walls) and sparse "triangle" areas still melt (San Clemente). v6 = Oct 30: deep-water triangles smoothed (hdrender DEEP_*). v5 = Oct 29: smooth seafloor, no survey "boxes" (see hdrender.py). v4 = Oct 24 lines
 SIZE = 256
 M_TO_FT = 3.28084
 EARTH = 40075016.685578488
@@ -191,7 +191,8 @@ def draw_v4(dem_m: np.ndarray, z: int, lat: float) -> np.ndarray | None:
     return hd_lines(out, dem_m, z, lat)
 
 
-def draw(dem_m: np.ndarray, z: int, lat: float, res_m: np.ndarray | None = None, pad: int = 0, style: dict | None = None) -> np.ndarray | None:
+def draw(dem_m: np.ndarray, z: int, lat: float, res_m: np.ndarray | None = None, pad: int = 0, style: dict | None = None,
+         ratio: np.ndarray | None = None) -> np.ndarray | None:
     """v5 drawing (hdrender.py): RGBA 512×512. dem_m may be a 256 px square (it's smoothly enlarged) or a 512 px
     square with `pad` extra pixels read around it."""
     from scipy import ndimage
@@ -203,8 +204,9 @@ def draw(dem_m: np.ndarray, z: int, lat: float, res_m: np.ndarray | None = None,
         bok = ndimage.zoom(ok.astype(np.float32), k, order=1) > 0.5
         dem_m = np.where(bok, big, np.nan).astype(np.float32)
         res_m = None if res_m is None else ndimage.zoom(res_m, k, order=0)
+        ratio = None if ratio is None else ndimage.zoom(ratio, k, order=0)
         pad = int(round(pad * k))
-    return draw_v5(dem_m, res_m, z, lat, pad, style=style)
+    return draw_v5(dem_m, res_m, z, lat, pad, style=style, ratio=ratio)
 
 
 def hd_lines(shaded: np.ndarray, dem_m: np.ndarray, z: int, lat: float) -> np.ndarray:
@@ -262,10 +264,15 @@ def blend_surveys(layers: list, pxm: float, shape: tuple):
     from scipy import ndimage
     acc = np.full(shape, np.nan, dtype=np.float32)
     res = np.full(shape, np.nan, dtype=np.float32)
-    for tmp, r in layers:
+    rat = np.full(shape, np.nan, dtype=np.float32)          # v7: uncertainty ratio (only when layers carry it)
+    with_q = any(len(L) > 2 for L in layers)
+    for L in layers:
+        tmp, r = L[0], L[1]
+        q = L[2] if len(L) > 2 else np.full(shape, np.nan, np.float32)
         have, new = np.isfinite(acc), np.isfinite(tmp)
         if not have.any():
             acc, res = tmp.astype(np.float32), np.where(new, r, np.nan).astype(np.float32)
+            rat = np.where(new, q, np.nan).astype(np.float32)
             continue
         seam = ~have & new                                       # where this coarser survey takes over
         if not seam.any():
@@ -276,11 +283,14 @@ def blend_surveys(layers: list, pxm: float, shape: tuple):
         both = have & new
         acc = np.where(both, wf * acc + (1 - wf) * tmp, acc)
         res = np.where(both, wf * res + (1 - wf) * r, res)
+        qb = np.where(np.isfinite(rat) & np.isfinite(q), wf * rat + (1 - wf) * q, np.where(np.isfinite(rat), rat, q))
+        rat = np.where(both, qb, rat)
         acc = np.where(seam, tmp, acc).astype(np.float32)
         res = np.where(seam, r, res).astype(np.float32)
+        rat = np.where(seam, q, rat).astype(np.float32)
         if np.isfinite(acc).all():
             break
-    return acc, res
+    return (acc, res, rat) if with_q else (acc, res)
 
 
 class Surveys:
@@ -311,7 +321,11 @@ class Surveys:
             except Exception:
                 pass
 
-    def square(self, z: int, x: int, y: int, size: int | None = None, margin: int | None = None):
+    def square_q(self, z: int, x: int, y: int, size: int | None = None, margin: int | None = None):
+        """v7: like square(), plus the uncertainty ratio per pixel → (depth m, cell size m, ratio)."""
+        return self.square(z, x, y, size, margin, quality=True)
+
+    def square(self, z: int, x: int, y: int, size: int | None = None, margin: int | None = None, quality: bool = False):
         """(depth m, survey cell size m) for map square z/x/y at `size` px plus `margin` px all round.
         Surveys are blended finest first; where a coarser survey takes over, the two are feathered together over a
         band of a few coarse cells instead of switching (no fake cliff along the seam). Land / no data = NaN."""
@@ -338,11 +352,50 @@ class Surveys:
                       src_nodata=ds.nodata if ds.nodata is not None else np.nan, dst_transform=tr, dst_crs="EPSG:3857",
                       dst_nodata=np.nan, resampling=Resampling.bilinear)
             if np.isfinite(tmp).any():
-                layers.append((tmp, it["res_m"]))
+                if quality:
+                    layers.append((tmp, it["res_m"], self._ratio(ds, tmp, tr, full)))
+                else:
+                    layers.append((tmp, it["res_m"]))
                 covered |= np.isfinite(tmp)
                 if covered.all():
                     break
-        return blend_surveys(layers, pxm, (full, full))
+        out = blend_surveys(layers, pxm, (full, full))
+        if quality and len(out) == 2:                         # no layer here (all land / no data)
+            out = (out[0], out[1], np.full((full, full), np.nan, np.float32))
+        return out
+
+    @staticmethod
+    def _ratio(ds, depth_tmp, tr, full):
+        """Uncertainty ratio for one survey file on this square: NOAA's per-pixel uncertainty (band 2) ÷ what a good
+        modern survey would have at that depth (IHO order 1). NaN where unknown (file has no uncertainty band)."""
+        if getattr(ds, "count", 1) < 2:
+            return np.full((full, full), np.nan, np.float32)
+        from rasterio.warp import Resampling, reproject
+        u = np.full((full, full), np.nan, dtype=np.float32)
+        try:
+            reproject(source=__import__("rasterio").band(ds, 2), destination=u, src_transform=ds.transform, src_crs=ds.crs,
+                      src_nodata=ds.nodata if ds.nodata is not None else np.nan, dst_transform=tr, dst_crs="EPSG:3857",
+                      dst_nodata=np.nan, resampling=Resampling.bilinear)
+        except Exception:
+            return np.full((full, full), np.nan, np.float32)
+        d = np.clip(-depth_tmp, 0, None)
+        tvu = np.sqrt(0.5 ** 2 + (0.013 * d) ** 2)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            r = np.where(np.isfinite(u) & (u >= 0) & np.isfinite(depth_tmp), u / tvu, np.nan)
+        return r.astype(np.float32)
+
+
+def quality_split(ratio: np.ndarray, water: np.ndarray, lo: float | None = None, hi: float | None = None) -> dict:
+    """Share of water pixels that are trusted survey / in between / sparse-filled / unknown (for the preview + log)."""
+    from . import hdrender as H
+    lo = H.TRUST_LO if lo is None else lo; hi = H.TRUST_HI if hi is None else hi
+    n = int(water.sum()) or 1
+    r = np.where(water, ratio, np.nan)
+    known = np.isfinite(r)
+    pct = lambda m: round(100.0 * int(m.sum()) / n)          # noqa: E731
+    med = float(np.nanmedian(r)) if known.any() else float("nan")
+    return {"survey": pct(known & (r <= lo)), "mixed": pct(known & (r > lo) & (r < hi)), "sparse": pct(known & (r >= hi)),
+            "unknown": pct(water & ~known), "median": med}
 
 
 # ------------------------------------------------------------------ the job
@@ -363,6 +416,19 @@ def _norm_read(got):
     return np.where(bok, big, np.nan).astype(np.float32), ndimage.zoom(res, k, order=0), 0
 
 
+def _norm_read3(got):
+    """v7: like _norm_read, but also passes along the uncertainty ratio → (depth, res, ratio | None, pad)."""
+    from scipy import ndimage
+    if isinstance(got, tuple) and len(got) == 3:
+        dem, res, ratio = got
+        d2, r2, pad = _norm_read((dem, res))
+        if ratio is not None and ratio.shape != d2.shape:
+            ratio = ndimage.zoom(ratio, d2.shape[0] / ratio.shape[0], order=0)
+        return d2, r2, ratio, pad
+    d2, r2, pad = _norm_read(got)
+    return d2, r2, None, pad
+
+
 def half_res(a: np.ndarray) -> np.ndarray:
     h, w = a.shape
     b = a.reshape(h // 2, 2, w // 2, 2)
@@ -377,21 +443,24 @@ def build_tree(read_square, put, z: int, x: int, y: int, bbox: tuple, stats: dic
     from .hdrender import READ
     from .tiles import tile_bounds
     w, s, e, n = tile_bounds(z, x, y)
+    nan = lambda: np.full((READ, READ), np.nan, dtype=np.float32)   # noqa: E731
     if e < bbox[0] or w > bbox[2] or n < bbox[1] or s > bbox[3]:
-        return np.full((READ, READ), np.nan, dtype=np.float32), np.full((READ, READ), np.nan, dtype=np.float32)
+        return nan(), nan(), nan()
     if z == max_z:
-        dem_p, res_p, pad = _norm_read(read_square(z, x, y))
-        img = draw(dem_p, z, (s + n) / 2, res_p, pad, style=style)
+        dem_p, res_p, rat_p, pad = _norm_read3(read_square(z, x, y))
+        img = draw(dem_p, z, (s + n) / 2, res_p, pad, style=style, ratio=rat_p)
         core = (slice(pad, pad + READ), slice(pad, pad + READ))
         dem, res = dem_p[core], res_p[core]
+        rat = rat_p[core] if rat_p is not None else nan()
     else:
         q = [build_tree(read_square, put, z + 1, 2 * x + dx, 2 * y + dy, bbox, stats, max_z, style) for dy in (0, 1) for dx in (0, 1)]
         dem = half(np.block([[q[0][0], q[1][0]], [q[2][0], q[3][0]]]))
         res = half_res(np.block([[q[0][1], q[1][1]], [q[2][1], q[3][1]]]))
-        img = draw(dem, z, (s + n) / 2, res, 0, style=style)
+        rat = half(np.block([[q[0][2], q[1][2]], [q[2][2], q[3][2]]]))
+        img = draw(dem, z, (s + n) / 2, res, 0, style=style, ratio=rat if np.isfinite(rat).any() else None)
     if img is not None:
         put(f"{z}/{x}/{y}.png", png(img)); stats["tiles"] += 1
-    return dem, res
+    return dem, res, rat
 
 
 def _shrink(imgs: list) -> np.ndarray:
@@ -497,6 +566,8 @@ def _trim_cache(folder: str, keep: set, log=print) -> None:
 def run(store, area: str, http, log=print, budget_s: float = 48 * 60, force: bool = False):
     from .tiles import tile_bounds, tiles_for_bbox
     t0 = time.time()
+    if os.environ.get("BOTTOMHD_BUDGET_MIN"):                  # Dec 21: the HD bottom workflow gives longer runs
+        budget_s = max(5.0, float(os.environ["BOTTOMHD_BUDGET_MIN"])) * 60
     if os.path.exists("bottomhd-continue.txt"):
         os.unlink("bottomhd-continue.txt")
     bbox = AREAS[area]
@@ -538,7 +609,7 @@ def run(store, area: str, http, log=print, budget_s: float = 48 * 60, force: boo
         if here:
             _trim_cache(folder, {re.sub(r"[^\w.-]", "_", it["tile"]) + ".tif" for it in here}, log)
             surveys = Surveys(here, folder, http, log)
-            build_tree(surveys.square, put, z, x, y, bbox, stats, max_z, style)
+            build_tree(getattr(surveys, "square_q", surveys.square), put, z, x, y, bbox, stats, max_z, style)
             surveys.close()
         for f in pending:
             f.result()
@@ -570,13 +641,13 @@ def restore(store, area: str, version: str, log=print) -> bool:
     """Point the app back at an earlier HD bottom build — nothing is redrawn. Every build since Oct 24 lives in its own
     folder: "legacy" = the build from before the smooth-line versions (tiles/bottomhd/<area>/), "v3", "v4" = the newer ones."""
     folders = {"legacy": (f"tiles/bottomhd/{area}", f"work/bottomhd/{area}/done.json")}
-    for v in ("v3", "v4", "v5", "v6"):
+    for v in ("v3", "v4", "v5", "v6", "v7"):
         folders[v] = (f"tiles/bottomhd/{area}/{v}", f"work/bottomhd/{area}/{v}/done.json")
     for v, (_, wk) in folders.items():
         n = len(json.loads(store.get(wk) or b"[]"))
         log(f"bottomhd-restore: build '{v}': {n} blocks drawn" + ("  <- restoring this one" if v == version else ""))
     if version not in folders:
-        log(f"bottomhd-restore: unknown version '{version}' — use legacy, v3, v4, v5 or v6"); return False
+        log(f"bottomhd-restore: unknown version '{version}' — use legacy, v3, v4, v5, v6 or v7"); return False
     base, wk = folders[version]
     if not json.loads(store.get(wk) or b"[]"):
         log(f"bottomhd-restore: build '{version}' has nothing saved, so nothing was changed"); return False
@@ -596,18 +667,20 @@ def restore(store, area: str, version: str, log=print) -> bool:
 # ------------------------------------------------------------------ preview (check it before it ships)
 
 PREVIEW_SPOTS = [
-    ("LA Harbor · Angels Gate", 33.7105, -118.2470),
-    ("Long Beach breakwater", 33.7230, -118.1700),
-    ("Palos Verdes · Point Vicente", 33.7410, -118.4130),
     ("Catalina · Ship Rock / Isthmus", 33.4630, -118.4920),
     ("Catalina · Avalon", 33.3480, -118.3220),
-    ("San Pedro Channel · deep slope", 33.6300, -118.3000),
     ("Catalina · east-end drop-off", 33.3200, -118.2800),
+    ("Catalina · West End", 33.4780, -118.6020),
+    ("San Clemente · Northwest Harbor", 33.0300, -118.5900),
+    ("San Clemente · Pyramid Cove", 32.8200, -118.3800),
+    ("San Clemente · east side", 32.9300, -118.4700),
+    ("Santa Rosa · Becher's Bay (reference)", 34.0100, -120.0500),
+    ("Palos Verdes · Point Vicente", 33.7410, -118.4130),
 ]
 
 
 def draw_v5(dem_m, z, lat, res_m, pad):
-    """The Oct 29 (v5) drawing, for the preview's "NOW" column: no deep-water smoothing, no pinhole filling."""
+    """The Oct 29 (v5) drawing: no deep-water smoothing, no pinhole filling (kept for reference)."""
     from . import hdrender as H
     keep = (H.DEEP_COLOR, H.DEEP_SHADE, H.DEEP_LINE, H.FILL_HOLES)
     H.DEEP_COLOR = H.DEEP_SHADE = H.DEEP_LINE = 0.0; H.FILL_HOLES = False
@@ -615,6 +688,11 @@ def draw_v5(dem_m, z, lat, res_m, pad):
         return draw(dem_m, z, lat, res_m, pad)
     finally:
         H.DEEP_COLOR, H.DEEP_SHADE, H.DEEP_LINE, H.FILL_HOLES = keep
+
+
+def draw_v6(dem_m, z, lat, res_m, pad):
+    """What the app shows now (v6, Oct 30): deep-water smoothing by depth alone — the preview's "NOW" column."""
+    return draw(dem_m, z, lat, res_m, pad, style={"QUALITY": False})
 
 
 def preview_sheet(rows: list[dict], title: str) -> bytes:
@@ -625,7 +703,7 @@ def preview_sheet(rows: list[dict], title: str) -> bytes:
         f = ImageFont.truetype("DejaVuSans-Bold.ttf", 20); fs = ImageFont.truetype("DejaVuSans.ttf", 16)
     except OSError:
         f = fs = ImageFont.load_default()
-    cols = ["NOW · zoom 14", "NEW · zoom 14", "NOW · zoomed in (17)", "NEW · zoomed in (17)"]
+    cols = ["NOW · zoom 14", "NEW · zoom 14", "NOW · zoomed in (17)", "NEW · zoomed in (17)"]   # NOW = what the app shows
     W = gap + 4 * (cell + gap)
     H = 70 + len(rows) * (cell + head + gap)
     sheet = Image.new("RGB", (W, H), (236, 240, 244)); d = ImageDraw.Draw(sheet)
@@ -667,16 +745,22 @@ def preview(store, area: str, http, log=print, out_path: str | None = None) -> s
             log(f"bottomhd-preview: no NOAA survey at {name}"); continue
         sv = Surveys(items, folder, http, log)
         imgs = []
+        from .hdrender import MARGIN
         for z, zoomed in ((14, False), (16, True)):
             x, y = lonlat_to_tile(lon, lat, z)
-            dem, res = sv.square(z, x, y)
-            from .hdrender import MARGIN
-            imgs.append((draw_v5(dem, z, lat, res, MARGIN), draw(dem, z, lat, res, MARGIN), res))
+            dem, res, rat = sv.square_q(z, x, y)
+            imgs.append((draw_v6(dem, z, lat, res, MARGIN), draw(dem, z, lat, res, MARGIN, ratio=rat), res, dem, rat))
+        sv.close()
         cells = [v for v in np.unique(np.round(imgs[1][2][np.isfinite(imgs[1][2])])) if v > 0]
-        rows.append({"name": name, "res": ", ".join(f"{int(c)} m" for c in cells) or "—",
+        water = np.isfinite(imgs[0][3]) & (imgs[0][3] < 0)
+        qs = quality_split(imgs[0][4], water)
+        qtxt = (f"real survey {qs['survey']}% · mixed {qs['mixed']}% · sparse/filled-in {qs['sparse']}%"
+                + (f" · unknown {qs['unknown']}%" if qs["unknown"] else ""))
+        rows.append({"name": name, "res": (", ".join(f"{int(c)} m" for c in cells) or "—") + "  ·  " + qtxt,
                      "imgs": [imgs[0][0], imgs[0][1], imgs[1][0], imgs[1][1]]})
-        log(f"bottomhd-preview: {name} drawn (survey cells {rows[-1]['res']})")
-    data = preview_sheet(rows, f"HD bottom — now (v5) vs new ({HD_VERSION}) · {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC · from NOAA BlueTopo")
+        log(f"bottomhd-preview: {name} — survey cells {', '.join(f'{int(c)} m' for c in cells) or '—'} — {qtxt}"
+            f" (median uncertainty ratio {qs['median']:.2f})")
+    data = preview_sheet(rows, f"HD bottom — now (v6) vs new ({HD_VERSION}) · {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC · from NOAA BlueTopo")
     k = f"previews/bottomhd-{HD_VERSION}-{datetime.now(timezone.utc):%Y%m%d%H%M}.png"
     store.put(k, data, "image/png")
     if out_path:
