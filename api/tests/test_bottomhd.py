@@ -4,8 +4,9 @@ import sqlite3
 import struct
 import tempfile
 
+import math
+
 import numpy as np
-import pytest
 
 from ocean.bottomhd import build_tree, draw, levels_for, link_url, scheme_tiles
 
@@ -289,7 +290,7 @@ def test_trusted_survey_stays_sharper_than_sparse_data_in_deep_water():
     unknown = draw_hd(dem, res, 16, 33.4, MARGIN, lines=False)
     detail = lambda im: float(np.abs(np.diff(im[:, :, :3].astype(int), axis=0)).mean())   # noqa: E731
     assert detail(good) > detail(bad) * 1.3           # real survey keeps the ledges, sparse data is smoothed
-    assert np.array_equal(bad, v6) or detail(bad) == pytest.approx(detail(v6), rel=0.05)   # sparse = same as before
+    assert np.array_equal(bad, v6) or math.isclose(detail(bad), detail(v6), rel_tol=0.05)   # sparse = same as before
     assert np.array_equal(unknown, v6)                # no uncertainty known → exactly the old drawing
 
 
@@ -306,13 +307,17 @@ def test_blend_surveys_carries_uncertainty_ratio():
     fine = np.full((50, 100), np.nan, np.float32); fine[:, :50] = -30
     coarse = np.full((50, 100), -32, np.float32)
     dem, res, rat = blend_surveys([(fine, 4.0, np.full((50, 100), 1.0, np.float32)), (coarse, 16.0, np.full((50, 100), 6.0, np.float32))], 1.0, (50, 100))
-    assert rat[0, 0] == pytest.approx(1.0) and rat[0, 99] == pytest.approx(6.0) and np.isfinite(rat).all()
+    assert math.isclose(rat[0, 0], 1.0, rel_tol=1e-6) and math.isclose(rat[0, 99], 6.0, rel_tol=1e-6) and np.isfinite(rat).all()
     two = blend_surveys([(fine, 4.0), (coarse, 16.0)], 1.0, (50, 100))
     assert len(two) == 2                               # old callers (bottom2) unchanged
 
 
-def test_surveys_read_noaa_style_two_band_file(tmp_path):
-    rasterio = pytest.importorskip("rasterio")
+def test_surveys_read_noaa_style_two_band_file():
+    try:
+        import rasterio
+    except ImportError:
+        return                                  # no GeoTIFF reader here: nothing to check
+    tmp_path = __import__("pathlib").Path(tempfile.mkdtemp())
     from rasterio.transform import from_bounds
     from ocean.bottomhd import Surveys, tile_bounds_3857
     from ocean.hdrender import MARGIN, READ
