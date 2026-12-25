@@ -350,6 +350,28 @@ async def pro_webhook(request: Request):
         raise HTTPException(400, "Invalid signature")
 
 
+@router.get("/admin/rules/status")
+async def rules_admin_status(request: Request):
+    """Dec 24: admin "Check rules now" tab — last results of the twice-a-month rules update, and the GitHub run."""
+    from features import rules_admin
+    try:
+        return await rules_admin.status(getattr(request.app.state, "pool", None), _tok(request), get_store())
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+
+
+@router.post("/admin/rules/check")
+async def rules_admin_check(request: Request, body: dict = Body(default={})):
+    """Dec 24: start the "Rules update" GitHub workflow now (job update, or undo)."""
+    from features import rules_admin
+    try:
+        return await rules_admin.start(getattr(request.app.state, "pool", None), _tok(request), str(body.get("job") or "update"))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @router.get("/pro/admin/list")
 async def pro_admin_list(request: Request):
     from features import pro as pro_mod

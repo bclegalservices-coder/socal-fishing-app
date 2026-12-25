@@ -3,8 +3,8 @@
 import type { RegsData } from './regs';
 
 export const BUNDLED: RegsData = {
- "version": "2026-11-03",
- "checked": "2026-11-03",
+ "version": "2026-12-24",
+ "checked": "2026-12-24",
  "area": "Southern California, Point Conception to Mexico",
  "sources": {
   "southern": {
@@ -30,6 +30,18 @@ export const BUNDLED: RegsData = {
   "barracuda": {
    "title": "California regulations §28.25 (barracuda)",
    "url": "https://regulations.justia.com/states/california/title-14/division-1/subdivision-1/chapter-4/article-1/fin-fish-minimum-size-limits-bag-and-possession-limits-and-seasons/section-28-25"
+  },
+  "mpa_regs": {
+   "title": "CDFW: MPA regulations (CCR Title 14 §632)",
+   "url": "https://wildlife.ca.gov/CCR-T14-MPAs"
+  },
+  "gea": {
+   "title": "CDFW: Cowcod protections and Groundfish Exclusion Areas",
+   "url": "https://wildlife.ca.gov/Conservation/Marine/Cowcod"
+  },
+  "inseason": {
+   "title": "CDFW: in-season ocean fishing changes",
+   "url": "https://wildlife.ca.gov/Fishing/Ocean/Regulations/Inseason"
   }
  },
  "items": [
@@ -676,7 +688,9 @@ export const BUNDLED: RegsData = {
    "notes": [
     "Shore anglers and spear divers don't have to follow the season and depth rules.",
     "Vermilion (and sunset) rockfish: only 2 of your 10. Canary: only 2.",
-    "Cowcod, yelloweye, quillback and bronzespotted rockfish: none allowed."
+    "Cowcod, yelloweye, quillback and bronzespotted rockfish: none allowed.",
+    "From a boat you must have a descending device on board, ready to use.",
+    "No groundfish at all inside the 8 Groundfish Exclusion Areas (purple on the map), all year."
    ],
    "src": "groundfish",
    "periods": [
@@ -738,7 +752,9 @@ export const BUNDLED: RegsData = {
    "bag": "10 per day of all rockfish, cabezon and greenlings combined. Copper rockfish: only 1 of the 10",
    "season": "Jan–Mar closed · Apr–Jun all depths · Jul–Sep inside 50 fathoms · Oct–Dec closed (2026)",
    "notes": [
-    "Shore anglers and spear divers don't have to follow the season and depth rules."
+    "Shore anglers and spear divers don't have to follow the season and depth rules.",
+    "From a boat you must have a descending device on board, ready to use.",
+    "No groundfish at all inside the 8 Groundfish Exclusion Areas (purple on the map), all year."
    ],
    "src": "groundfish",
    "periods": [
@@ -942,7 +958,10 @@ export const BUNDLED: RegsData = {
    "bag": "2 per day",
    "season": "Same as deep and shelf rockfish",
    "notes": [
-    "Shore anglers and spear divers don't have to follow the season and depth rules."
+    "Shore anglers and spear divers don't have to follow the season and depth rules.",
+    "Fillets must be at least 14 in long with all the skin on.",
+    "From a boat you must have a descending device on board, ready to use.",
+    "No groundfish at all inside the 8 Groundfish Exclusion Areas (purple on the map), all year."
    ],
    "src": "groundfish",
    "periods": [
@@ -1549,6 +1568,34 @@ export const BUNDLED: RegsData = {
    "status": "prohibited"
   },
   {
+   "id": "gea",
+   "name": "Groundfish Exclusion Areas (old Cowcod areas)",
+   "group": "rockfish",
+   "aka": [
+    "gea",
+    "cowcod area",
+    "cowcod conservation area",
+    "cca",
+    "exclusion area",
+    "osborn",
+    "hidden reef",
+    "potato bank",
+    "cherry bank",
+    "43 fathom",
+    "tanner"
+   ],
+   "size": "—",
+   "bag": "No rockfish, lingcod, cabezon, greenlings or other groundfish may be caught or kept inside them",
+   "season": "Closed to groundfish all year",
+   "notes": [
+    "8 small areas offshore: Hidden Reef, West of Santa Barbara Island, Potato Bank, 107/118 Bank, Cherry Bank, Seamount 109, 43-Fathom Spot and Northeast Bank. Purple on the map.",
+    "Other fish (tuna, yellowtail, white seabass, etc.) are OK if you have no groundfish aboard.",
+    "You may pass through with groundfish aboard if no gear is in the water.",
+    "The old Cowcod Conservation Areas were removed for sport fishing on Jan 1, 2024."
+   ],
+   "src": "gea"
+  },
+  {
    "id": "salmon",
    "name": "Ocean salmon",
    "group": "prohibited",
@@ -1646,7 +1693,7 @@ export const BUNDLED: RegsData = {
     "closed area"
    ],
    "size": "—",
-   "bag": "Fishing is limited or not allowed in MPAs. Turn on the MPA layer on the map to see them and what's allowed in each",
+   "bag": "Fishing is limited or not allowed in MPAs, including the federal reserves around the Channel Islands (FMR = no take). Turn on the MPA layer on the map to see them and what's allowed in each",
    "season": "—",
    "notes": [],
    "src": "southern"

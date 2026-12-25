@@ -6,7 +6,9 @@ import * as Location from 'expo-location';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useAwakeMode } from '../screenAwake';
 import { Camera, GeoJSONSource, Layer, LogManager, Map as MapView, Marker, UserLocation, ViewAnnotation } from '@maplibre/maplibre-react-native';
-import type { CameraRef } from '@maplibre/maplibre-react-native';
+import type { CameraRef, MapRef } from '@maplibre/maplibre-react-native';
+import { TapTarget } from '../components/TapTarget';
+import { loadQuick } from '../quickConditions';
 import { API_URL, GLYPHS_URL, CHART_ATTRIBUTION, DEFAULT_CENTER, DEFAULT_ZOOM, CHART_TILE_SIZE, NOAA_CHART_MAXZOOM, NOAA_CHART_MINZOOM, noaaChartTiles, noaaDepthTiles } from '../config';
 import { boatColor, cardStyle, colors, makeStyles, routeColor, setThemePosition, touch, useTheme } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -177,6 +179,11 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   const [tracks, setTracks] = useState<store.TrackMeta[]>([]);
   const [active, setActive] = useState<store.ActiveTrack | null>(null);
   const [sel, setSel] = useState<Selected>(null);
+  // Dec 24: a spot you just pressed, while its numbers load (the yellow target pulses; the card opens after).
+  const [tapping, setTapping] = useState<Selected>(null);
+  const tapToken = useRef(0);
+  const map = useRef<MapRef>(null);
+  const [mapBox, setMapBox] = useState<{ w: number; h: number } | null>(null);
   const [buoy, setBuoy] = useState<any | null>(null);
   const [draft, setDraft] = useState<Pt[] | null>(null);
   const [nav, setNav] = useState<Nav | null>(null);
@@ -773,6 +780,29 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
   const coordOf = (f: any): Pt => ({ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1] });
   // MapLibre v11 press events carry the tapped position in nativeEvent.lngLat ([lon, lat]).
   const lngLatOf = (e: any): Pt => ({ lon: e.nativeEvent.lngLat[0], lat: e.nativeEvent.lngLat[1] });
+  // Dec 24: pressing a spot shows the pulsing yellow target first, loads the card's numbers (at least ~½ s so you see
+  // it register, at most 1½ s so a slow server never leaves you waiting), then opens the short card and, if the card
+  // would cover the spot, slides the map so the target sits in the open area above it.
+  const SPOT_CARD_H = 330;
+  const openAt = (kind: 'spot' | 'pin' | 'saved', pt: NonNullable<Selected>['pt']) => {
+    const token = ++tapToken.current;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    setSel(null); setTapping({ kind, pt });
+    Promise.race([Promise.all([loadQuick(pt.lat, pt.lon), wait(450)]), wait(1500)]).then(async () => {
+      if (token !== tapToken.current) return;           // pressed somewhere else (or closed) meanwhile
+      setTapping(null); setSel({ kind, pt });
+      const m = map.current;
+      if (!m || !mapBox || (nav && follow)) return;     // while following the boat, the camera stays on the boat
+      try {
+        const [, y] = await m.project([pt.lon, pt.lat]);
+        const top = Math.min(230, mapBox.h * 0.3), bottomEdge = mapBox.h - SPOT_CARD_H;
+        if (y > top && y < bottomEdge - 20) return;     // already in view above the card
+        const want = (top + bottomEdge) / 2;
+        const c = await m.unproject([mapBox.w / 2, mapBox.h / 2 + (y - want)]);
+        if (token === tapToken.current) camera.current?.setStop({ center: c, duration: 450, easing: 'ease' }).catch(() => {});
+      } catch {}
+    });
+  };
   // Nov 2: measure points can be pressed-and-held then dragged. While/just after a drag, the map's own tap/long-press
   // must not also drop a new point.
   const mDragAt = useRef(0);
@@ -787,13 +817,14 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
     if (measure) { setMeasure([...measure, lngLatOf(e)]); return; }
     if (Date.now() - featurePressAt.current < 350) return;
     if (draft) { setDraft([...draft, lngLatOf(e)]); return; }
+    tapToken.current++; setTapping(null);
     setSel(null); setBuoy(null); setClusterSel(null); setRuleSel(null); setSciSel(null); setSpotSel(null); setSharedCatch(null);
   };
   const onLongPress = (e: any) => {
     if (measure && Date.now() - mDragAt.current < 600) return;
     if (measure) { setMeasure([...measure, lngLatOf(e)]); return; }
     if (draft) { setDraft([...draft, lngLatOf(e)]); return; }
-    setPanel('none'); setBuoy(null); setSel({ kind: 'pin', pt: lngLatOf(e) }); track('pin_dropped');
+    setPanel('none'); setBuoy(null); openAt('pin', lngLatOf(e)); track('pin_dropped');
   };
   const onSpotPress = (e: any, kind: 'spot' | 'saved') => {
     const f = e?.nativeEvent?.features?.[0]; if (!f) return;
@@ -801,7 +832,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
     featurePressAt.current = Date.now();
     const p = { ...coordOf(f), name: f.properties?.name, subtitle: f.properties?.subtitle, id: f.properties?.id };
     if (draft) { setDraft([...draft, p]); return; }
-    setPanel('none'); setBuoy(null); setSel({ kind, pt: p });
+    setPanel('none'); setBuoy(null); openAt(kind, p);
   };
 
   // ---- map data ----
@@ -995,7 +1026,6 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
     const inView = (mySpotsFC.features as any[]).filter((f) => { const [lon, lat] = f.geometry.coordinates; return lon >= view.minLon && lon <= view.maxLon && lat >= view.minLat && lat <= view.maxLat; });
     return declutter(inView, view.zoom, 30);
   }, [mySpotsFC, view, showMine]);
-  const pinFC = useMemo(() => fc(sel?.kind === 'pin' ? [pointF(sel.pt)] : []), [sel]);
   const draftFC = useMemo(() => fc(draft && draft.length ? [...(draft.length > 1 ? [lineF(draft)] : []), ...draft.map((p) => pointF(p))] : []), [draft]);
   const navColor = routeColor(theme.palette, theme.mode);   // bright magenta like a plotter by day; the theme's own color at night
   const boatFill = boatColor(theme.palette, theme.mode);
@@ -1169,7 +1199,8 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
         onRemoveSub={(id) => planeLists.remove(id)}
         onToggleNotify={(w, on) => planeLists.setNotify(w.id, on, w.params)} /> : null}
       {hoop ? <HoopOrderSheet set={hoop} now={hoopNow} visible={hoopOrderOpen} onMove={(no, dir) => setHoop(H.moveInLine(hoop, no, dir))} onClose={() => setHoopOrderOpen(false)} /> : null}
-      <MapView style={StyleSheet.absoluteFill} mapStyle={mapStyle as any} attribution logo={false} compass={false}
+      <MapView ref={map} onLayout={(e: any) => { const { width: w, height: h } = e.nativeEvent.layout; setMapBox((b) => (b && b.w === w && b.h === h ? b : { w, h })); }}
+        style={StyleSheet.absoluteFill} mapStyle={mapStyle as any} attribution logo={false} compass={false}
         onPress={onMapPress} onLongPress={onLongPress}
         onRegionWillChange={(e: any) => { if (nav && follow && e?.nativeEvent?.userInteraction) setFollow(false); }}
         onRegionDidChange={(e: any) => {
@@ -1294,9 +1325,7 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
           <Layer type="circle" id="my-spots-halo" style={{ circleRadius: ['interpolate', ['linear'], ['zoom'], 8, 5, 12, 7.5] as any, circleColor: spotC.mine, circleOpacity: 0.2 }} />
           <Layer type="circle" id="my-spots-dots" style={{ circleRadius: ['interpolate', ['linear'], ['zoom'], 8, 3.2, 12, 4.8] as any, circleColor: spotC.mine, circleStrokeColor: spotC.ring, circleStrokeWidth: 1.5 }} />
         </GeoJSONSource> : null}
-        <GeoJSONSource id="pin" data={pinFC}>
-          <Layer type="circle" id="pin-ring" style={{ circleRadius: 11, circleColor: 'rgba(0,0,0,0)', circleStrokeColor: colors.text, circleStrokeWidth: 2 }} />
-        </GeoJSONSource>
+        {tapping || sel ? <TapTarget lon={(tapping ?? sel)!.pt.lon} lat={(tapping ?? sel)!.pt.lat} loading={!!tapping} /> : null}
         {/* Trip playback: the whole trip faint, the part played so far bright, both colored by speed */}
         {replay && replayAll && replayDone ? (
           <>

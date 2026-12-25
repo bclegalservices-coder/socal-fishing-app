@@ -91,6 +91,14 @@ function AppInner() {
   const [cfg, setCfg] = useState<AppConfig | null>(null);
   const [weatherAt, setWeatherAt] = useState<WeatherPlace | null>(null);
   const [wxMounted, setWxMounted] = useState(false);
+  // Dec 24: warm up the Weather tab in the background a few seconds after launch, so your local forecast is already
+  // there the first time you tap Weather. Only when location is ALREADY allowed: no surprise permission pop-up.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      Location.getForegroundPermissionsAsync().then((p) => { if (p.status === 'granted') setWxMounted(true); }).catch(() => {});
+    }, 3000);
+    return () => clearTimeout(t);
+  }, []);
   const showWeather = (lat: number, lon: number, label: string, tab?: WeatherPlace['tab']) => { setWeatherAt({ lat, lon, label, source: 'map', tab }); setWxMounted(true); setTab('weather'); track('screen_view', { screen: 'weather' }); };
 
   useEffect(() => {
@@ -149,7 +157,7 @@ function AppInner() {
             <ErrorBoundary resetKey={tab}><MapScreen pick={pick} clearPick={() => setPick(null)} onSpotsChanged={setMySpots} reloadKey={reloadKey} onWeather={showWeather} /></ErrorBoundary>
           </View>
           {/* Weather stays mounted after first visit so switching tabs doesn't refetch. */}
-          {wxMounted ? <View style={[StyleSheet.absoluteFill, tab !== 'weather' && st.gone]} pointerEvents={tab === 'weather' ? 'auto' : 'none'}><ErrorBoundary resetKey={tab}><WeatherScreen at={weatherAt} mySpots={mySpots} /></ErrorBoundary></View> : null}
+          {wxMounted ? <View style={[StyleSheet.absoluteFill, tab !== 'weather' && st.gone]} pointerEvents={tab === 'weather' ? 'auto' : 'none'}><ErrorBoundary resetKey={tab}><WeatherScreen at={weatherAt} mySpots={mySpots} visible={tab === 'weather'} /></ErrorBoundary></View> : null}
           {tab === 'spots' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><SpotsScreen mySpots={mySpots} onPick={(p) => { setPick(p); setTab('map'); }} onImported={() => setReloadKey((k) => k + 1)} /></ErrorBoundary></View> : null}
           {tab === 'crew' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><CrewScreen groupNav={groupNav} openGroup={openGroup} /></ErrorBoundary></View> : null}
           {tab === 'reports' ? <View style={StyleSheet.absoluteFill}><ErrorBoundary resetKey={tab}><FishReportsScreen openSlug={reportsNav} onOpenCaptain={openCaptain} /></ErrorBoundary></View> : null}

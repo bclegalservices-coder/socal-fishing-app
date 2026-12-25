@@ -515,7 +515,7 @@ def verify():
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("job", choices=["sst", "chl", "surface", "bathy", "wind", "rules", "harbors", "navmask", "navmask-rebuild", "bottomhd", "bottomhd-socal", "bottomhd-rebuild", "bottomhd-preview", "bottomhd-overview", "bottomhd-restore", "bottomhd-restore-v3", "bottomhd-restore-v4", "bottomhd-restore-v5", "bottomhd-restore-v6", "bottomhd-restore-v7", "bottom2", "bottom2-rebuild", "crm", "crm-rebuild", "regs", "regs-undo", "passes", "all", "discover", "verify"])
+    p.add_argument("job", choices=["sst", "chl", "surface", "bathy", "wind", "rules", "harbors", "navmask", "navmask-rebuild", "bottomhd", "bottomhd-socal", "bottomhd-rebuild", "bottomhd-preview", "bottomhd-overview", "bottomhd-restore", "bottomhd-restore-v3", "bottomhd-restore-v4", "bottomhd-restore-v5", "bottomhd-restore-v6", "bottomhd-restore-v7", "bottom2", "bottom2-rebuild", "crm", "crm-rebuild", "regs", "regs-undo", "regs-update", "passes", "all", "discover", "verify"])
     p.add_argument("--region", default="socal")
     p.add_argument("--days", default="0,1,2,3,7")
     p.add_argument("--file", default=None, help="local seafloor file for `bathy`")
@@ -569,7 +569,21 @@ def main(argv=None):
         return
     if a.job == "regs-undo":   # take back every automatic fish-rule change (hand-checked numbers show again)
         from regs.auto import undo
-        return undo(get_store(), log)
+        from regs import rewrite
+        undo(get_store(), log)
+        return rewrite.undo(get_store(), log)   # Dec 24: and every automatic rewrite
+    if a.job == "regs-update":   # Dec 24: twice a month — MPA map + closures, page check, automatic rewrite, email
+        from rules.job import run as run_rules
+        from regs.watch import _ask_claude, run as run_regs
+        from regs import rewrite
+        store = get_store()
+        http = httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; ChannelNav rules check)"})
+        try:
+            run_rules(store, REGIONS[a.region], log)
+        except Exception as e:
+            warn(f"MPA map refresh failed: {e}")
+        run_regs(store, http, log)
+        return rewrite.run(store, http, _ask_claude(http), log)
     if a.job == "regs":   # Nov 3: fish size and bag limits — check the official CDFW pages for changes
         from regs.watch import run as run_regs
         http = httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; ChannelNav rules check)"})

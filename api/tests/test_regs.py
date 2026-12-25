@@ -49,16 +49,16 @@ def test_weekly_check_flags_a_cdfw_page_that_changed_after_the_rules_were_writte
     st = _Store()
     pages = {u: _page("June 23, 2026") for u in urls.values()}
     pages[urls["southern"]] = _page("October 2, 2026")
-    run(st, _Http(pages), log=lambda *a: None, now=datetime(2026, 11, 9, tzinfo=timezone.utc))
+    run(st, _Http(pages), log=lambda *a: None, now=datetime(2027, 1, 4, tzinfo=timezone.utc))
     p = payload(st)
-    assert p["watch"]["changed"] == {} and p["watch"]["checked_at"].startswith("2026-11-09")   # nothing new since Nov 3
+    assert p["watch"]["changed"] == {} and p["watch"]["checked_at"].startswith("2027-01-04")   # nothing new since the rules were checked
     # next week CDFW posts an in-season rockfish change (new date) and quietly edits the lobster FAQ (same date)
-    pages[urls["groundfish"]] = _page("November 12, 2026", "Closed")
+    pages[urls["groundfish"]] = _page("January 7, 2027", "Closed")
     pages[urls["inverts"]] = _page("June 23, 2026", "Lobster now 6 per day")
     del pages[urls["bluefin"]]                                          # and one page doesn't load this week
-    run(st, _Http(pages), log=lambda *a: None, now=datetime(2026, 11, 16, tzinfo=timezone.utc))
+    run(st, _Http(pages), log=lambda *a: None, now=datetime(2027, 1, 11, tzinfo=timezone.utc))
     p = payload(st)
-    assert p["watch"]["changed"] == {"groundfish": "2026-11-12", "inverts": "2026-11-16"}
+    assert p["watch"]["changed"] == {"groundfish": "2027-01-07", "inverts": "2027-01-11"}
     m = json.loads(st.get("manifests/regs.json"))
     assert sorted(m["changed"]) == ["groundfish", "inverts"] and m["failed"] == ["bluefin"]
     s = json.loads(st.get("regs/status.json"))
@@ -81,7 +81,7 @@ def test_app_has_the_same_rules_built_in_for_offline():
 
 
 # ---------------- self-checking automatic updates (3 different ways of reading) ----------------
-_TABLE = """<html><main><p>Last updated: November 20, 2026</p>
+_TABLE = """<html><main><p>Last updated: January 14, 2027</p>
 <table><tr><th>Species</th><th>Season</th><th>Bag/Possession Limit</th><th>Minimum Size Limit</th></tr>
 <tr><td>California barracuda</td><td>Open year-round</td><td>8 fish</td><td>28 in total length</td></tr>
 <tr><td>Yellowtail</td><td>Open year-round</td><td>10/day</td><td>24 in fork length</td></tr>
@@ -111,7 +111,7 @@ def _run_auto(mode, way2, way3, calls, store=None):
     for i in data["items"]:
         i["src"] = "southern"
     state = auto.process(st, data, "southern", _TABLE, page_text(_TABLE), _fake_claude(way2, way3, calls),
-                         log=lambda *a: None, now=datetime(2026, 11, 23, tzinfo=timezone.utc), mode=mode)
+                         log=lambda *a: None, now=datetime(2027, 1, 18, tzinfo=timezone.utc), mode=mode)
     return st, state
 
 
@@ -162,3 +162,177 @@ def test_table_reader_uses_the_column_headings():
     r = way1(_TABLE, items)
     assert r["barracuda"] == {"bag": 8, "size": 28} and r["yellowtail"] == {"bag": 10, "size": 24}
     assert num("3¼") == 3.25 and num("10 1/2") == 10.5
+
+
+# ---------------- Dec 24: automatic twice-a-month rewrite (two reads + checks with no AI) ----------------
+_SEASON_PAGE = ("<html><main><h1>Southern rules</h1><p>" + "General text about ocean fishing. " * 20 +
+                "California sheephead: open to boat-based anglers from March 1, 2027 through December 31, 2027. "
+                "Daily bag limit 2, minimum size 12 inches total length. "
+                "Barracuda: daily bag limit 10, minimum size 28 inches total length. "
+                "Garibaldi may not be taken. New rule: sea cucumbers are now open to divers.</p></main></html>")
+
+
+def _rw_data(items=("sheephead", "barracuda", "garibaldi")):
+    from regs.watch import load
+    d = load()
+    d["items"] = [i for i in d["items"] if i["id"] in items]
+    for i in d["items"]:
+        i["src"] = "southern"
+    d["sources"] = {"southern": d["sources"]["southern"]}
+    return d
+
+
+def _rw_ask(changes, agree=True, not_in_app=()):
+    calls = []
+    def ask(model, prompt):
+        calls.append(model)
+        if "Answer two questions" in prompt:
+            return json.dumps({"old_wrong": agree, "new_right": agree, "why": "matches" if agree else "the dates are wrong"})
+        return json.dumps({"changes": changes, "not_in_app": list(not_in_app)})
+    ask.calls = calls
+    return ask
+
+
+def _rw_run(changes, agree=True, store=None, mode="on", data=None, not_in_app=()):
+    from regs import rewrite
+    import regs.watch as w
+    st = store or _Store()
+    d = data or _rw_data()
+    old_load = w.load
+    w.load = lambda: json.loads(json.dumps(d))
+    try:
+        state = rewrite.run(st, None, _rw_ask(changes, agree, not_in_app), log=lambda *a: None,
+                            now=datetime(2026, 12, 26, tzinfo=timezone.utc), mode=mode, fetch=lambda url: _SEASON_PAGE)
+    finally:
+        w.load = old_load
+    return st, state, d
+
+
+_NEW_SEASON = {"id": "sheephead", "fields": {
+    "season": "Divers and shore anglers: all year. From a boat: March 1 to December 31",
+    "periods": [{"start": "2027-03-01", "end": "2027-12-31", "state": "open", "note": "Open from boats until Dec 31"}]},
+    "quotes": ["open to boat-based anglers from March 1, 2027 through December 31, 2027"]}
+
+
+def test_rewrite_uses_a_change_only_when_both_reads_and_the_page_agree():
+    from regs import rewrite
+    st, state, d = _rw_run([_NEW_SEASON], not_in_app=["sea cucumbers open to divers"])
+    c = state["changes"][0]
+    assert c["id"] == "sheephead" and c["applied"] and "periods" in c["new"]
+    assert state["not_in_app"][0]["text"] == "sea cucumbers open to divers"      # never invented, only reported
+    data, mpa = rewrite.overlay(json.loads(json.dumps(d)), rewrite.load_mpa(), state)
+    sh = next(i for i in data["items"] if i["id"] == "sheephead")
+    assert sh["periods"][0]["start"] == "2027-03-01" and sh["notes"][0].startswith("Updated automatically from CDFW")
+    # same page again: not read again (costs nothing)
+    st2, state2, _ = _rw_run([_NEW_SEASON], store=st)
+    assert state2["pages"]["southern"] == state["pages"]["southern"]
+
+
+def test_rewrite_refuses_made_up_quotes_numbers_dates_and_protected_fish():
+    bad_quote = dict(_NEW_SEASON, quotes=["open from February 1, 2027"])
+    _, s, _ = _rw_run([bad_quote])
+    assert not s["changes"] and "quote not found" in s["unsure"]["sheephead"]["why"]
+    bad_num = {"id": "barracuda", "fields": {"bag": "8 per day (within the 20-fish total)"}, "quotes": ["Barracuda: daily bag limit 10"]}
+    _, s, _ = _rw_run([bad_num])
+    assert not s["changes"] and "number" in s["unsure"]["barracuda"]["why"]
+    bad_date = {"id": "sheephead", "fields": {"periods": [{"start": "2027-04-01", "end": "2027-12-31", "state": "open", "note": "x"}]},
+                "quotes": ["open to boat-based anglers from March 1, 2027 through December 31, 2027"]}
+    _, s, _ = _rw_run([bad_date])
+    assert not s["changes"] and "April 1" in s["unsure"]["sheephead"]["why"]
+    opened = {"id": "garibaldi", "fields": {"bag": "2 per day"}, "quotes": ["Garibaldi may not be taken."]}
+    _, s, _ = _rw_run([opened])
+    assert not s["changes"] and "protected" in s["unsure"]["garibaldi"]["why"]
+
+
+def test_rewrite_needs_the_second_read_to_agree_and_preview_changes_nothing():
+    from regs import rewrite
+    _, s, d = _rw_run([_NEW_SEASON], agree=False)
+    assert not s["changes"] and "second read" in s["unsure"]["sheephead"]["why"]
+    _, s, d = _rw_run([_NEW_SEASON], mode="preview")
+    assert s["changes"] and not s["changes"][0]["applied"]
+    data, _ = rewrite.overlay(json.loads(json.dumps(d)), rewrite.load_mpa(), s)
+    assert next(i for i in data["items"] if i["id"] == "sheephead")["periods"][0]["start"].startswith("2026")
+
+
+def test_rewrite_without_a_key_changes_nothing_and_says_so():
+    from regs import rewrite
+    st = _Store()
+    s = rewrite.run(st, None, None, log=lambda *a: None)
+    assert "ANTHROPIC_API_KEY" in s["skipped"] and not s["changes"]
+
+
+def test_undo_takes_rewrites_back_and_the_same_change_is_not_made_again():
+    from regs import rewrite
+    st, s, d = _rw_run([_NEW_SEASON])
+    assert rewrite.undo(st, log=lambda *a: None) == 1
+    s = json.loads(st.get(rewrite.REWRITE_KEY))
+    s["pages"] = {}
+    st.put(rewrite.REWRITE_KEY, json.dumps(s).encode())
+    _, s2, _ = _rw_run([_NEW_SEASON], store=st)
+    assert "undid this same change" in s2["unsure"]["sheephead"]["why"]
+    data, _ = rewrite.overlay(json.loads(json.dumps(d)), rewrite.load_mpa(), s2)
+    assert next(i for i in data["items"] if i["id"] == "sheephead")["periods"][0]["start"].startswith("2026")
+
+
+def test_mpa_text_rewrites_and_the_app_gets_it_with_the_rules():
+    from regs import rewrite
+    from regs.watch import payload
+    st = _Store()
+    mpa = rewrite.load_mpa()
+    m = mpa["allowed"][0]["match"]
+    st.put(rewrite.REWRITE_KEY, json.dumps({"changes": [{"id": "mpa:" + m, "kind": "mpa", "label": m, "on": "2099-01-02",
+            "new": {"allowed": ["Recreational take of finfish by hook-and-line only."]}, "old": {}, "applied": True}]}).encode())
+    p = payload(st)
+    assert p["mpa"]["allowed"][0]["allowed"] == ["Recreational take of finfish by hook-and-line only."]
+    assert p["mpa"]["checked"] == "2099-01-02" and p["mpa"]["no_take_notes"]
+
+
+def test_rule_the_rewrite_could_not_confirm_is_flagged_in_the_app():
+    from regs import rewrite
+    from regs.watch import payload
+    st = _Store()
+    st.put(rewrite.REWRITE_KEY, json.dumps({"unsure": {"barracuda": {"on": "2099-01-02", "page": "southern", "why": "x"}}}).encode())
+    w = payload(st)["watch"]
+    assert "barracuda" in w["unsure"] and w["unsure_on"]["barracuda"] == "2099-01-02"
+
+
+def test_email_lists_new_things_once():
+    from regs import report
+    st, s, _ = _rw_run([_NEW_SEASON, {"id": "barracuda", "fields": {"bag": "8 per day"}, "quotes": ["Barracuda: daily bag limit 10"]}])
+    st.put("manifests/rules.json", json.dumps({"layers": [{"label": "Marine protected areas (California)",
+            "changes": {"added": ["New Reef SMR"]}, "unclassified": ["Odd Area XYZ"]}]}).encode())
+    md = report.build(st)
+    assert "sheephead" in md.lower() and "barracuda" in md.lower() and "New Reef SMR" in md and "Odd Area XYZ" in md and "undo" in md
+    assert report.build(st) is None   # nothing new → no second email
+
+
+def test_app_has_the_same_mpa_text_built_in():
+    from pathlib import Path
+    from regs.sync_app_copy import APP_MPA, render_mpa
+    assert Path(APP_MPA).read_text(encoding="utf-8") == render_mpa(), "run: python3 api/regs/sync_app_copy.py"
+
+
+def test_admin_check_rules_tab_shows_results_and_needs_a_github_key_to_start():
+    import asyncio
+    import os
+    from features import rules_admin
+    async def ok(pool, token): return "admin"
+    old = rules_admin.admin_require
+    rules_admin.admin_require = ok
+    os.environ.pop("GITHUB_ACTIONS_TOKEN", None)
+    try:
+        st, s, _ = _rw_run([_NEW_SEASON])
+        d = asyncio.run(rules_admin.status(None, "t", st))
+        assert d["can_start"] is False and d["changes"][0]["label"] == "California sheephead" and d["changes"][0]["applied"]
+        try:
+            asyncio.run(rules_admin.start(None, "t", "update"))
+            raise AssertionError("should need the key")
+        except ValueError as e:
+            assert "GITHUB_ACTIONS_TOKEN" in str(e)
+        try:
+            asyncio.run(rules_admin.start(None, "t", "rm -rf"))
+            raise AssertionError("bad job")
+        except ValueError as e:
+            assert "update or undo" in str(e)
+    finally:
+        rules_admin.admin_require = old

@@ -1,6 +1,6 @@
 // Shared building blocks. One look everywhere: defined borders, clear hierarchy, big touch targets for a moving boat.
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useMemo, useRef, type ReactNode } from 'react';
+import { PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { cardStyle, colors, makeStyles, radius, touch } from '../theme';
@@ -13,20 +13,39 @@ export function Icon({ name, size = 20, color }: { name: IconName; size?: number
 
 /** Bottom sheet over the map. With onClose: a small round ✕ at the top right (Oct 29: replaces the old full-width
  *  "Close" buttons at the bottom). */
-export function Sheet({ children, maxHeight = 460, onClose }: { children: ReactNode; maxHeight?: number; onClose?: () => void }) {
+export function Sheet({ children, maxHeight = 460, onClose, onSwipe, scroll = true }: {
+  children: ReactNode; maxHeight?: number; onClose?: () => void;
+  /** Dec 24: swipe the sheet up/down (the spot card uses it to open / shrink its details). */
+  onSwipe?: (dir: 'up' | 'down') => void;
+  /** false = the sheet sizes to its content with no scrolling, so a swipe anywhere on it works. */
+  scroll?: boolean;
+}) {
   const s = useS();
+  const swipe = useRef(onSwipe); swipe.current = onSwipe;
+  const pan = useMemo(() => PanResponder.create({
+    // Only a clearly vertical drag; taps on buttons still go to the buttons.
+    onMoveShouldSetPanResponder: (_e, g) => !!swipe.current && Math.abs(g.dy) > 12 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
+    onPanResponderRelease: (_e, g) => { if (g.dy < -30) swipe.current?.('up'); else if (g.dy > 30) swipe.current?.('down'); },
+    onPanResponderTerminationRequest: () => true,
+  }), []);
+  const body = <View style={[{ gap: 10 }, onClose ? { paddingTop: 2 } : null]}>{children}</View>;
   return (
-    <View style={[s.sheet, { maxHeight }]}>
-      <View style={s.handle} />
+    <View style={[s.sheet, { maxHeight }]} {...(onSwipe && !scroll ? pan.panHandlers : null)}>
+      {/* The handle strip is always a swipe target, even when the content below scrolls. */}
+      <View {...(onSwipe ? pan.panHandlers : null)} style={onSwipe ? { paddingVertical: 6, marginTop: -6, marginHorizontal: 40 } : null}>
+        <View style={s.handle} />
+      </View>
       {onClose ? (
         <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close"
           style={({ pressed }) => [s.sheetX, pressed && { opacity: 0.6 }]}>
           <Ionicons name="close" size={20} color={colors.text} />
         </Pressable>
       ) : null}
-      <ScrollView contentContainerStyle={[{ gap: 10 }, onClose ? { paddingTop: 2 } : null]} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
+      {scroll ? (
+        <ScrollView contentContainerStyle={[{ gap: 10 }, onClose ? { paddingTop: 2 } : null]} keyboardShouldPersistTaps="handled">
+          {children}
+        </ScrollView>
+      ) : body}
     </View>
   );
 }

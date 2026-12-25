@@ -1,7 +1,7 @@
 // Weather page: your location or any spot — 5-day hourly marine forecast rated for YOUR boat,
 // the official NWS marine zone text, buoy history (up to 45 days) and tides for any date.
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -46,7 +46,7 @@ const COURSES: { label: string; deg: number | null }[] = [
   { label: 'S', deg: 180 }, { label: 'SW', deg: 225 }, { label: 'W', deg: 270 }, { label: 'NW', deg: 315 },
 ];
 
-export function WeatherScreen({ at, mySpots }: { at: WeatherPlace | null; mySpots: SavedSpot[] }) {
+export function WeatherScreen({ at, mySpots, visible = true }: { at: WeatherPlace | null; mySpots: SavedSpot[]; visible?: boolean }) {
   const st = useSt();
   const [place, setPlace] = useState<WeatherPlace | null>(at);
   const [boat, setBoat] = useState<Boat | null>(null);
@@ -159,7 +159,7 @@ export function WeatherScreen({ at, mySpots }: { at: WeatherPlace | null; mySpot
         ))}
       </View>
       {!place || !boat ? <ActivityIndicator color={colors.live} style={{ marginTop: 40 }} /> : section === 'forecast' ? (
-        <Forecast place={place} boat={boat} boatIsSet={boatIsSet} course={course} setCourse={setCourse} onEditBoat={() => setEditBoat(true)} />
+        <Forecast visible={visible} place={place} boat={boat} boatIsSet={boatIsSet} course={course} setCourse={setCourse} onEditBoat={() => setEditBoat(true)} />
       ) : section === 'wind' ? <WindView place={place} boat={boat} /> : section === 'history' ? <History place={place} /> : section === 'tides' ? <Tides place={place} /> : <MoonView lat={place.lat} lon={place.lon} place={place.label} />}
     </SafeAreaView>
   );
@@ -168,8 +168,8 @@ export function WeatherScreen({ at, mySpots }: { at: WeatherPlace | null; mySpot
 const lengthBand = (l: number | null) => (l == null ? 'unknown' : l < 18 ? 'under_18' : l < 26 ? '18_25' : l < 36 ? '26_35' : '36_plus');
 
 // ---------------------------------------------------------------- forecast
-function Forecast({ place, boat, boatIsSet, course, setCourse, onEditBoat }: {
-  place: WeatherPlace; boat: Boat; boatIsSet: boolean; course: number | null; setCourse: (c: number | null) => void; onEditBoat: () => void;
+function Forecast({ place, boat, boatIsSet, course, setCourse, onEditBoat, visible }: {
+  place: WeatherPlace; boat: Boat; boatIsSet: boolean; course: number | null; setCourse: (c: number | null) => void; onEditBoat: () => void; visible: boolean;
 }) {
   const st = useSt();
   const { mode } = useTheme();
@@ -187,10 +187,16 @@ function Forecast({ place, boat, boatIsSet, course, setCourse, onEditBoat }: {
     try {
       const r = await getJSON<WeatherResponse>(path, { cacheKey: `wx:${place.lat.toFixed(2)},${place.lon.toFixed(2)}:${boat.type}:${boat.length_ft}:${boat.comfort}:${course}`, timeoutMs: 20000 });
       setRes(r);
-      track('weather_view', { source: place.source, boat_type: boat.type, cached: r.cached });
     } catch (e: any) { setErr(friendly(e)); } finally { setLoading(false); }
   };
   useEffect(() => { load(); setDay(null); setOpenHour(null); }, [path]);
+  // Count a weather view only when the forecast is actually on screen (it may have loaded early in the background).
+  const counted = useRef<number | null>(null);
+  useEffect(() => {
+    if (!visible || !res || counted.current === res.savedAt) return;
+    counted.current = res.savedAt;
+    track('weather_view', { source: place.source, boat_type: boat.type, cached: res.cached });
+  }, [visible, res?.savedAt]);
 
   const f = res?.data.forecast;
   const days = f?.daily ?? [];

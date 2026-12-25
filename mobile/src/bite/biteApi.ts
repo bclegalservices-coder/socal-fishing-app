@@ -17,7 +17,7 @@ export type Captain = {
 };
 export type BitePost = {
   id: string; caption: string; photo_paths: string[]; audio_path: string | null;
-  created_at: string;
+  created_at: string; captain_id?: string | null;
   captains: { boat_name: string; captain_name: string | null; logo_path: string | null } | null;
 };
 
@@ -49,7 +49,7 @@ export async function cancelCaptainChange(): Promise<Captain> {
 export async function feed(before?: string): Promise<BitePost[]> {
   let q = supabase
     .from('bite_posts')
-    .select('id, caption, photo_paths, audio_path, created_at, captains(boat_name, captain_name, logo_path)')
+    .select('id, caption, photo_paths, audio_path, created_at, captain_id, captains(boat_name, captain_name, logo_path)')
     .order('created_at', { ascending: false })
     .limit(30);
   if (before) q = q.lt('created_at', before);

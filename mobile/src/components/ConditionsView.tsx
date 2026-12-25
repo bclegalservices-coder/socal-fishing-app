@@ -10,7 +10,9 @@ import { offlineTide } from '../offline/tideMath';
 import { track } from '../analytics';
 import { friendly } from '../friendly';
 
-export function ConditionsView({ lat, lon }: { lat: number; lon: number }) {
+/** hide: measurement types already shown elsewhere (Dec 24: the spot card shows water temp and depth up top,
+ *  so its details list leaves them out instead of repeating them). */
+export function ConditionsView({ lat, lon, hide }: { lat: number; lon: number; hide?: string[] }) {
   const st = useSt();
   const [c, setC] = useState<Conditions | null>(null);
   const [meta, setMeta] = useState<{ cached: boolean; savedAt: number } | null>(null);
@@ -47,8 +49,8 @@ export function ConditionsView({ lat, lon }: { lat: number; lon: number }) {
     <View style={{ gap: 10 }}>
       {meta?.cached ? <Text style={[st.muted, { color: colors.accent }]}>Offline · saved {new Date(meta.savedAt).toLocaleString()}</Text> : null}
       {alerts.map((a, i) => <Text key={i} style={st.alert}>⚠ {a.label ?? String(a.value)}</Text>)}
-      <Block title="Water" sec={c.water} />
-      <Block title="Depth" sec={c.depth} />
+      <Block title="Water" sec={c.water} hide={hide} />
+      <Block title="Depth" sec={c.depth} hide={hide} />
       <Block title="Tide" sec={c.tide} extra={c.tide?.data?.curve ? <TideCurve curve={c.tide.data.curve} /> : null} />
       <Block title="Wind & weather" sec={c.weather} />
       <Block title="Waves (buoy)" sec={c.waves} />
@@ -59,14 +61,16 @@ export function ConditionsView({ lat, lon }: { lat: number; lon: number }) {
   );
 }
 
-function Block({ title, sec, extra }: { title: string; sec?: Section; extra?: any }) {
+function Block({ title, sec, extra, hide }: { title: string; sec?: Section; extra?: any; hide?: string[] }) {
   const st = useSt();
   if (!sec) return null;
+  const items = hide?.length ? sec.items.filter((m) => !hide.includes(m.type)) : sec.items;
+  if (sec.ok && !items.length && !extra) return null;
   return (
     <View style={{ gap: 3 }}>
       <Text style={st.h}>{title}</Text>
       {!sec.ok ? <Text style={st.muted}>{sec.error}</Text> : null}
-      {sec.items.map((m, i) => <Line key={i} m={m} />)}
+      {items.map((m, i) => <Line key={i} m={m} />)}
       {extra}
     </View>
   );

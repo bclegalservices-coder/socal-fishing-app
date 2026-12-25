@@ -9,6 +9,8 @@ import { Btn, Note, Sheet, SmallBtn, Title } from './ui';
 import { FEATURES_TOP, SHADING_TOP, below } from '../layers/order';
 
 const MPA_RED = '#D7262B';
+// Dec 24: 'unknown' no longer shows as LIMITED TAKE; Groundfish Exclusion Areas get their own label.
+const TAKE_LABEL: Record<string, string> = { no_take: 'NO TAKE', limited: 'LIMITED TAKE', no_groundfish: 'NO GROUNDFISH', unknown: 'CHECK THE RULES' };
 
 export function RulesLayers({ data, showProtected, showHazards, onPress }: { data: RulesData | null; showProtected: boolean; showHazards: boolean; onPress: (props: any, geom?: any) => void }) {
   if (!data) return null;
@@ -64,7 +66,7 @@ export function RuleCard({ p, checkedAt, onClose }: { p: any; checkedAt: string 
       <Title>{p.name ?? (p.kind === 'wreck' ? 'Wreck' : p.sub ?? 'Feature')}</Title>
       {protectedArea ? (
         <>
-          {p.type ? <Text style={[st.badge, p.take === 'no_take' ? st.badgeRed : st.badgeAmber]}>{p.take === 'no_take' ? 'NO TAKE' : 'LIMITED TAKE'} · {p.type}</Text> : null}
+          {p.type ? <Text style={[st.badge, p.take === 'no_take' ? st.badgeRed : st.badgeAmber]}>{TAKE_LABEL[p.take] ?? 'CHECK THE RULES'} · {p.type}</Text> : null}
           <Text style={[st.rule, p.take === 'no_take' && { color: colors.alert }]}>{p.rule}</Text>
           {(() => {
             const d = mpaDetails(p.short ?? p.name, p.take);
@@ -84,9 +86,9 @@ export function RuleCard({ p, checkedAt, onClose }: { p: any; checkedAt: string 
           })()}
           {p.geom ? (
             <View style={st.box}>
-              <Text style={st.boxH}>Boundary points (from the CDFW map)</Text>
+              <Text style={st.boxH}>Boundary points ({p.kind === 'closure' ? 'from the regulation' : 'from the CDFW map'})</Text>
               {boundaryPoints(p.geom).map(([lat, lon], i) => <Text key={i} style={st.mono}>{formatLatLon(lat, lon)}</Text>)}
-              {p.ccr ? <Text style={st.li}>Official boundary: CCR Title 14 §{String(p.ccr).replace(/^632/, '632')}</Text> : null}
+              {p.ccr ? <Text style={st.li}>Official boundary: CCR Title 14 §{String(p.ccr)}</Text> : null}
             </View>
           ) : null}
         </>
@@ -99,7 +101,7 @@ export function RuleCard({ p, checkedAt, onClose }: { p: any; checkedAt: string 
           <Text style={[st.check, ageDays != null && ageDays > 60 && { color: colors.accent }]}>
             Boundaries checked {checkedAt ? new Date(checkedAt).toLocaleDateString() : 'unknown'}{ageDays != null && ageDays > 60 ? ' — over 60 days ago, rules may have changed' : ''}
           </Text>
-          <Note>Summary from CDFW's regulation language (reviewed {new Date(MPA_ALLOWED_SUMMARY_CHECKED).toLocaleDateString()}). Boundaries shown for reference; the official regulations govern.</Note>
+          <Note>{p.kind === 'closure' ? `From the regulation's coordinates (CCR Title 14 §27.50).` : `Summary from CDFW's regulation language (reviewed ${new Date(`${MPA_ALLOWED_SUMMARY_CHECKED}T12:00:00`).toLocaleDateString()}).`} Boundaries shown for reference; the official regulations govern.</Note>
           {p.regs ? <SmallBtn tone="accent" icon="open-outline" label="Official regulations" onPress={() => Linking.openURL(p.regs)} /> : null}
         </>
       ) : <Note>From NOAA charts — not for navigation.</Note>}

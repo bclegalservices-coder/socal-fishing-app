@@ -122,16 +122,27 @@ def run(store, http, log=print, now: datetime | None = None, ask="env", mode: st
 
 
 def payload(store) -> dict:
-    """What the app downloads: the rules plus which official pages changed since the rules were checked."""
+    """What the app downloads: the rules plus which official pages changed since the rules were checked.
+    Dec 24: also the MPA "what's allowed" text, both with the automatic twice-a-month rewrites applied."""
     data = load()
     raw = store.get(STATUS_KEY) if store else None
     st = json.loads(raw) if raw else {}
     pages = st.get("pages", {})
     from .auto import AUTO_KEY, overlay
+    from . import rewrite
     a = json.loads(store.get(AUTO_KEY) or b"{}") or {} if store else {}
+    rw = json.loads(store.get(rewrite.REWRITE_KEY) or b"{}") or {} if store else {}
     data = overlay(data, a)
+    data, mpa = rewrite.overlay(data, rewrite.load_mpa(), rw)
+    data["mpa"] = {k: mpa[k] for k in ("checked", "allowed", "no_take_notes")}
+    unsure = [k for k, v in a.get("unsure", {}).items() if v["on"] > data["checked"]]
+    unsure += [k for k, v in rw.get("unsure", {}).items() if v["on"] > data["checked"] and k not in unsure and not k.startswith("mpa:")]
     data["watch"] = {"checked_at": st.get("checked_at"),
                      "changed": {k: p["changed_on"] for k, p in pages.items() if p.get("changed_on")},
                      "verified": {k: v for k, v in a.get("verified", {}).items() if v > data["checked"]},
-                     "unsure": [k for k, v in a.get("unsure", {}).items() if v["on"] > data["checked"]]}
+                     "unsure": unsure,
+                     "unsure_on": {k: v["on"] for src in (a, rw) for k, v in src.get("unsure", {}).items() if k in unsure}}
+    for c in rw.get("changes", []):   # a rewritten rule counts as re-checked for that page
+        if c.get("applied") and c["kind"] == "fish" and c["on"] > data["checked"]:
+            data["watch"]["verified"][c["id"]] = c["on"]
     return data

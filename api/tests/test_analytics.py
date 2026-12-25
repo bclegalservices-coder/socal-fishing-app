@@ -35,3 +35,12 @@ def test_bad_install_id_rejected():
 def test_rate_limit():
     assert rate_ok("x", 300)
     assert not rate_ok("x", 200)
+
+
+def test_captain_voice_plays_are_kept_with_post_and_captain():
+    post, cap = "0b6f2a6e-1c2d-4e5f-8a9b-001122334455", "9d8c7b6a-5f4e-4d3c-8b2a-112233445566"
+    b = clean_batch({"install_id": IID, "events": [
+        {"name": "bite_audio_play", "at": "2026-10-03T17:59:00Z", "props": {"post": post, "captain": cap}},
+        {"name": "bite_audio_done", "at": "2026-10-03T18:00:00Z", "props": {"post": post, "captain": cap}}]}, NOW)
+    assert [e["name"] for e in b["events"]] == ["bite_audio_play", "bite_audio_done"]
+    assert b["events"][0]["props"] == {"post": post, "captain": cap}

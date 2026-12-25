@@ -1,0 +1,63 @@
+# Twice a month (Dec 24): refresh the MPA map and closures, re-read the official CDFW pages, rewrite any fish rule or
+# MPA "what's allowed" text that changed (read twice by Claude + checked against the page), and email the owner
+# what changed by opening a GitHub issue (GitHub emails new issues and comments on your own repo).
+# Needs the GitHub secret ANTHROPIC_API_KEY for the rewrite; without it, it still checks and emails.
+name: Rules update
+
+on:
+  schedule:
+    - cron: "17 16 1,15 * *"   # 1st and 15th of each month, 8:17 AM Pacific (winter)
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "update (normal run) or undo (take back every automatic change)"
+        default: "update"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: api
+    env:
+      STORAGE: r2
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      PUBLIC_DATA_URL: ${{ secrets.PUBLIC_DATA_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      MPA_URL: ${{ vars.MPA_URL }}
+      ENC_SERVICE_URL: ${{ vars.ENC_SERVICE_URL }}
+      CLOSURES_URL: ${{ vars.CLOSURES_URL }}
+      MEXICO_MPA_URL: ${{ vars.MEXICO_MPA_URL }}
+      REGS_AUTO: ${{ vars.REGS_AUTO || 'on' }}
+      REGS_REWRITE: ${{ vars.REGS_REWRITE || 'on' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements.txt
+      - run: pip install -r requirements.txt -r requirements-pipeline.txt
+      - name: Update the rules
+        run: |
+          if [ "${{ github.event.inputs.job }}" = "undo" ]; then python -m ocean.jobs regs-undo; else python -m ocean.jobs regs-update; fi
+      - name: Write the email
+        run: python -m regs.report
+      - name: Email it (GitHub issue)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f attention.md ]; then echo "Nothing new — no email."; exit 0; fi
+          cat attention.md >> "$GITHUB_STEP_SUMMARY"
+          gh label create rules-update --color D02BC8 --description "Automatic rules check" --force
+          N=$(gh issue list --label rules-update --state open --json number -q '.[0].number')
+          if [ -n "$N" ]; then gh issue comment "$N" --body-file attention.md;
+          else gh issue create --title "Rules update: $(date +%Y-%m-%d)" --label rules-update --body-file attention.md; fi

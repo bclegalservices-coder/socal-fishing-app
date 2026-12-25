@@ -112,14 +112,20 @@ function Avatar({ url, name, size = 40 }: { url: string | null; name: string; si
   return <View style={[st.avatar, { width: size, height: size, borderRadius: size / 2 }]}><Text style={st.avatarT}>{initials}</Text></View>;
 }
 
-/** Tap-to-play voice clip. Each card that has audio mounts its own player. */
-function AudioBar({ url }: { url: string }) {
+/** Tap-to-play voice clip. Each card that has audio mounts its own player.
+ *  Feed cards pass postId + captainId so the admin page can count plays per captain: a "play" is a start from the
+ *  beginning (resuming after pause doesn't count again); "done" = listened to the end. The composer preview passes none. */
+function AudioBar({ url, postId, captainId }: { url: string; postId?: string; captainId?: string | null }) {
   const st = useSt();
   const player = useAudioPlayer(url);
   const status = useAudioPlayerStatus(player);
+  const ids = postId ? { post: postId, captain: captainId || 'unknown' } : null;
+  useEffect(() => { if (ids && status.didJustFinish) track('bite_audio_done', ids); }, [status.didJustFinish]);   // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = () => {
     if (status.playing) { player.pause(); return; }
-    if (status.duration && (status.currentTime ?? 0) >= status.duration - 0.15) player.seekTo(0);
+    const atEnd = !!status.duration && (status.currentTime ?? 0) >= status.duration - 0.15;
+    if (atEnd) player.seekTo(0);
+    if (ids && (atEnd || (status.currentTime ?? 0) < 0.5)) track('bite_audio_play', ids);
     player.play();
   };
   return (
@@ -196,7 +202,7 @@ function PostCard({ post, match, onOpenCounts }: { post: BitePost; match?: ByBoa
         </View>
       ) : null}
       {photos.length > 1 ? <Text style={st.count}>{photos.length} photos · tap to enlarge</Text> : null}
-      {post.audio_path ? <AudioBar url={post.audio_path} /> : null}
+      {post.audio_path ? <AudioBar url={post.audio_path} postId={post.id} captainId={post.captain_id} /> : null}
       {match ? (
         <View style={st.dock}>
           <Text style={st.dockLabel}>Today's dock count</Text>

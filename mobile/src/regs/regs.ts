@@ -16,7 +16,8 @@ export type RegsData = {
   version: string; checked: string; area: string;
   sources: Record<string, { title: string; url: string }>;
   items: Rule[];
-  watch?: { checked_at: string | null; changed: Record<string, string>; verified?: Record<string, string>; unsure?: string[] };
+  mpa?: { checked: string; allowed: { match: string; allowed: string[] }[]; no_take_notes: { match: string; note: string }[] };   // Dec 24
+  watch?: { checked_at: string | null; changed: Record<string, string>; verified?: Record<string, string>; unsure?: string[]; unsure_on?: Record<string, string> };
 };
 export type Status = { state: State; note: string };
 
@@ -66,6 +67,8 @@ export function statusOn(r: Rule, now: Date = new Date()): Status {
  *  'rechecked' = the server read the new page 3 different ways and the size and bag limit check out (or were updated);
  *  'check' = a person needs to look (the reads didn't agree, or this rule has things the server can't re-check). */
 export function changedOn(data: RegsData, r: Rule): { on: string; kind: 'rechecked' | 'check' } | null {
+  const u = data.watch?.unsure_on?.[r.id];   // Dec 24: the automatic rewrite couldn't confirm a change: always flag it
+  if (u) return { on: u, kind: 'check' };
   const on = data.watch?.changed?.[r.src];
   if (!on) return null;
   const v = data.watch?.verified?.[r.id];

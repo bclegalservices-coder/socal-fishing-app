@@ -11,6 +11,7 @@ import { getJSON } from '../api';
 import { colors, makeStyles } from '../theme';
 import { track } from '../analytics';
 import { BUNDLED } from '../regs/bundled';
+import { setMpaText } from '../offline/rules';
 import { STATE_LABEL, TABS, changedOn, daysOld, inTab, search, statusOn, type RegsData, type Rule, type State, type Tab } from '../regs/regs';
 
 const DATA_KEY = 'regs:data';
@@ -21,7 +22,7 @@ const FETCHED_KEY = 'regs:fetchedAt';
 async function localRegs(): Promise<RegsData> {
   try {
     const raw = await AsyncStorage.getItem(DATA_KEY);
-    if (raw) { const d = JSON.parse(raw) as RegsData; if (d?.items?.length && d.checked >= BUNDLED.checked) return d; }
+    if (raw) { const d = JSON.parse(raw) as RegsData; if (d?.items?.length && d.checked >= BUNDLED.checked) { setMpaText(d.mpa); return d; } }
   } catch { /* fall through */ }
   return BUNDLED;
 }
@@ -32,11 +33,13 @@ export async function refreshRegs(): Promise<RegsData | null> {
     const r = await getJSON<RegsData>('/regs', { timeoutMs: 15000 });
     if (r.cached || !r.data?.items?.length) return null;
     await AsyncStorage.multiSet([[DATA_KEY, JSON.stringify(r.data)], [FETCHED_KEY, String(Date.now())]]);
+    setMpaText(r.data.mpa);   // Dec 24: newest MPA "what's allowed" text for the map cards
     return r.data;
   } catch { return null; }
 }
 export async function refreshRegsWeekly() {
   try {
+    await localRegs();   // Dec 24: loads the saved MPA text for the map cards, even with no signal
     const t = Number((await AsyncStorage.getItem(FETCHED_KEY)) ?? 0);
     if (Date.now() - t > 6 * 86400000) await refreshRegs();
   } catch { /* offline: try again next time */ }

@@ -37,7 +37,7 @@ EVENTS = {
     "spots_shared", "spots_deleted", "spot_hist_tap", "spot_hist_save", "spot_hist_hours", "spot_hist_goto",
     # Weather extras, theme, trips, captains, feedback, ads, legal.
     "weather_extended_open", "weather_search_pick", "theme_picked", "trip_replay",
-    "captain_apply", "bite_post", "feedback_sent", "ad_preview", "legal_accepted",
+    "captain_apply", "bite_post", "spot_card_more", "bite_audio_play", "bite_audio_done", "feedback_sent", "ad_preview", "legal_accepted",
 }
 BLOCKED_KEYS = re.compile(r"lat|lon|lng|coord|geom|position|email|phone|name|note|text|body|address|token", re.I)
 NAME_RE = re.compile(r"^[a-z_]{2,40}$")

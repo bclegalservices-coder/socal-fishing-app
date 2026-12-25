@@ -141,7 +141,7 @@ async function signIn() {
   $('#ver').onclick = async () => { const { error } = await sb.auth.verifyOtp({ email: $('#em').value.trim(), token: $('#code').value.trim(), type: 'email' }); if (error) $('#msg').textContent = error.message; else location.reload(); };
 }
 
-const TABS = { Overview: overview, Analytics: analytics, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Referrals: referrals, Sponsors: sponsors, Captains: captains, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Audit log': audit };
+const TABS = { Overview: overview, Analytics: analytics, Audience: audience, Engagement: engagement, 'Ads & reports': adsReports, 'Media kit': mediaKit, Referrals: referrals, 'Voice plays': voicePlays, Sponsors: sponsors, Captains: captains, Users: users, Moderation: moderation, Spots: spots, Categories: categories, Broadcast: broadcast, 'San Clemente': sanClemente, Announcements: announcements, Settings: settings, Pro: proMembers, 'Feedback & crashes': feedback, 'Data health': health, 'Check rules': rulesCheck, 'Audit log': audit };
 // Sections, grouped like a phone settings app. On a phone: a bottom tab bar (the four you use most + More);
 // on a computer: a left sidebar. Every number card on Overview is a button that opens the section behind it.
 const GROUPS = [
@@ -151,7 +151,7 @@ const GROUPS = [
   ['Sponsors & ads', ['Sponsors', 'Ads & reports', 'Media kit', 'Referrals', 'Pro']],
   ['Bite News', ['Captains']],
   ['Content', ['San Clemente', 'Spots', 'Categories', 'Announcements', 'Broadcast']],
-  ['System', ['Settings', 'Data health', 'Audit log']],
+  ['System', ['Settings', 'Data health', 'Check rules', 'Audit log']],
 ];
 const TABBAR = [['Overview', 'Overview'], ['Moderation', 'Moderation'], ['Sponsors', 'Sponsors'], ['Feedback & crashes', 'Feedback']];
 const IC = {
@@ -173,6 +173,7 @@ const IC = {
   Broadcast: '<path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/><path d="M12 13v8"/>',
   Settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15.1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   'Data health': '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  'Check rules': '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
   'Audit log': '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/>',
   Pro: '<path d="M12 2l2.5 7H22l-6 4.5 2.3 7L12 16l-6.3 4.5L8 13.5 2 9h7.5z"/>',
   Captains: '<circle cx="12" cy="5" r="2"/><path d="M12 7v13M5 13a7 7 0 0 0 14 0M3 13h2M19 13h2"/>',
@@ -744,6 +745,42 @@ async function referrals(period = refPeriod) {
   };
 }
 
+// ---------- Voice plays (Dec 23): how many people play captains' Bite News voice reports, and plays per captain ----------
+let vpPeriod = '30', vpFrom = '', vpTo = '';
+async function voicePlays(period = vpPeriod) {
+  clearCharts(); vpPeriod = period;
+  const now = new Date(), args = {};
+  if (period === 'this_month') { args.start_day = ymd(new Date(now.getFullYear(), now.getMonth(), 1)); args.end_day = ymd(now); }
+  else if (period === 'last_month') { args.start_day = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)); args.end_day = ymd(new Date(now.getFullYear(), now.getMonth(), 0)); }
+  else if (period === 'custom' && vpFrom && vpTo) { args.start_day = vpFrom; args.end_day = vpTo; }
+  else args.days = Number(period) || 30;
+  const r = must(await sb.rpc('admin_voice_plays', args));
+  const rows = r.by_captain || [], total = r.plays || 0;
+  const opts = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months'], ['this_month', 'This month'], ['last_month', 'Last month'], ['custom', 'Custom dates…']];
+  $('#main').innerHTML = `<div class="toolbar"><b>Voice plays</b><select id="vpp" aria-label="Period">${opts.map(([v, t]) => `<option value="${v}" ${v === period ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <span id="vpc" style="display:${period === 'custom' ? 'contents' : 'none'}"><input type="date" id="vpf" value="${esc(vpFrom || r.from)}"><input type="date" id="vpt" value="${esc(vpTo || r.to)}"><button class="act" id="vpgo">Show</button></span>
+    <button class="act" id="vpcsv">Download CSV</button></div>
+  <h2>Captain voice plays <span class="muted">— Bite News voice reports · ${esc(r.from)} to ${esc(r.to)} (${fmt(r.days)} days)</span></h2>
+  <div class="kpis">${kpi('Plays', fmt(total))}${kpi('People who played one', fmt(r.people))}${kpi('Listened to the end', total ? pct(r.finished, total) : '—')}${kpi('Voice reports heard', fmt(r.reports_heard))}${kpi('Bite News visitors who played one', r.bite_people ? pct(r.people, r.bite_people) : '—')}</div>
+  ${(r.daily || []).length ? '<div class="charts"><div class="chartbox"><canvas id="vpchart"></canvas></div></div>' : ''}
+  <div class="card"><h3>By captain <span class="muted">— most plays first</span></h3>
+    <table><tr><th>Boat</th><th>Captain</th><th>Plays</th><th>Share</th><th>People</th><th>Listened to the end</th><th>Reports heard</th><th>Plays per report</th></tr>
+    ${rows.map((x) => `<tr><td><b>${esc(x.boat)}</b></td><td class="muted">${esc(x.captain || '—')}</td><td><b>${fmt(x.plays)}</b></td><td>${pct(x.plays, total)}</td><td>${fmt(x.people)}</td><td>${x.plays ? pct(x.finished, x.plays) : '—'}</td><td>${fmt(x.reports_heard)}</td><td>${x.reports_heard ? (x.plays / x.reports_heard).toFixed(1) : '—'}</td></tr>`).join('')}</table>
+    ${total ? '' : '<p class="muted">No voice plays in this period yet. Plays are counted once phones have the app update that adds this (it ships over the air).</p>'}</div>
+  <div class="card"><p class="muted" style="font-size:12.5px"><b>Plays</b> = times someone pressed play on a captain's voice report from the start (pausing and resuming counts once). <b>People</b> = different phones (one angler playing 5 times counts once). <b>Listened to the end</b> = plays that reached the end of the clip. <b>Reports heard</b> = different voice reports that got at least one play. Captains with no plays are listed too. Posts clear after 4 days, but their plays stay counted under the captain. Anonymous: no names or personal data.</p></div>`;
+  const daily = r.daily || [];
+  if (daily.length) chart('vpchart', 'bar', daily.map((d) => d.d.slice(5)), [{ label: 'Plays per day', data: daily.map((d) => d.plays) }, { label: 'People per day', data: daily.map((d) => d.people) }]);
+  $('#vpp').onchange = (e) => { const v = e.target.value; if (v === 'custom') { vpPeriod = 'custom'; $('#vpc').style.display = 'contents'; } else voicePlays(v); };
+  $('#vpgo').onclick = () => { vpFrom = $('#vpf').value; vpTo = $('#vpt').value; if (vpFrom && vpTo) voicePlays('custom'); };
+  $('#vpcsv').onclick = () => {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [['boat', 'captain', 'plays', 'share_pct', 'people', 'finished', 'reports_heard'].join(',')]
+      .concat(rows.map((x) => [q(x.boat), q(x.captain), x.plays, total ? ((100 * x.plays) / total).toFixed(1) : 0, x.people, x.finished, x.reports_heard].join(',')));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    a.download = `channelnav-voice-plays-${r.from}-to-${r.to}.csv`; a.click();
+  };
+}
+
 // ---------- Users ----------
 async function users(q = '') {
   const rows = must(await sb.rpc('admin_users', { q: q || null, lim: 200 }));
@@ -1071,6 +1108,54 @@ async function health() {
   <td><input type="checkbox" data-src="${s.id}" ${s.enabled ? 'checked' : ''}></td><td><button class="act" data-verify="${s.id}">Mark verified today</button></td></tr>`).join('')}</table></div>`;
   document.querySelectorAll('[data-src]').forEach((el) => (el.onchange = async () => must(await sb.from('data_sources').update({ enabled: el.checked }).eq('id', el.dataset.src))));
   document.querySelectorAll('[data-verify]').forEach((b) => (b.onclick = async () => { must(await sb.from('data_sources').update({ last_verified_at: new Date().toISOString() }).eq('id', b.dataset.verify)); health(); }));
+}
+
+// ---------- Check rules (Dec 24): start the twice-a-month rules update now, and see what it changed ----------
+let rcTimer = null;
+async function rulesCheck() {
+  clearTimeout(rcTimer);
+  let d;
+  try { d = await proApi('/admin/rules/status'); }
+  catch (e) { $('#main').innerHTML = `<div class="card bad">${esc(e.message || String(e))}</div><div class="card"><p class="muted">If this says "Admins only", sign in here with an admin account. If it can't reach the server, ship the rules update zip first.</p></div>`; return; }
+  const run = d.run || {};
+  const running = ['queued', 'in_progress', 'waiting'].includes(run.status);
+  const runLine = !d.can_start ? '<span class="warn">Button off: the server needs a GitHub key (steps below).</span>'
+    : run.error ? `<span class="warn">${esc(run.error)}</span>`
+    : running ? `<span class="warn">Checking now… started ${esc(ago(run.started_at))}. This page refreshes by itself.</span>`
+    : run.status ? `Last run: <span class="${run.conclusion === 'success' ? 'good' : 'bad'}">${esc(run.conclusion || run.status)}</span> · ${esc(ago(run.started_at))} (${run.event === 'schedule' ? 'automatic' : 'started by hand'})`
+    : 'Never run yet.';
+  const fmt = (v) => esc(typeof v === 'string' ? v : JSON.stringify(v));
+  const changes = (d.changes || []).map((c) => `<tr><td>${esc(c.label)}</td><td class="muted">${esc(c.on)}</td>
+    <td class="${c.undone ? 'muted' : c.applied ? 'good' : 'warn'}">${c.undone ? 'taken back' : c.applied ? 'live in the app' : 'preview only'}</td>
+    <td class="muted">${Object.keys(c.new || {}).map((k) => `<b>${esc(k)}</b>: ${fmt((c.old || {})[k])} → ${fmt(c.new[k])}`).join('<br>')}${c.quotes?.[0] ? `<br>Official words: “${esc(c.quotes[0])}”` : ''}</td></tr>`).join('');
+  const unsure = Object.entries(d.unsure || {}).map(([id, u]) => `<div class="warn">${esc(u.label || id)} (${esc(u.on)}): ${esc(u.why)} — the app shows "Check CDFW" on it.</div>`).join('');
+  const newRules = (d.not_in_app || []).map((n) => `<div class="muted">• ${esc(n.text)} <span class="muted">(${esc(n.page)}, ${esc(n.on)})</span></div>`).join('');
+  const map = (d.map || []).map((l) => { const c = l.changes || {}; const bits = ['added', 'removed', 'reshaped', 'retyped'].filter((k) => (c[k] || []).length).map((k) => `${k}: ${esc(c[k].join(', '))}`);
+    return `<div class="${l.error ? 'warn' : 'muted'}">${esc(l.label)}: ${l.error ? esc(l.error) : `${esc(l.count)} areas${bits.length ? ' · <span class="warn">' + bits.join(' · ') + '</span>' : ' · no changes'}`}${(l.unclassified || []).length ? ` · <span class="warn">unknown type: ${esc(l.unclassified.join(', '))}</span>` : ''}</div>`; }).join('');
+  $('#main').innerHTML = `<h2>Check rules</h2>
+  <div class="card"><p>Reads the official CDFW and NOAA pages and the CDFW MPA map, rewrites any rule that changed (read twice by Claude and checked against the page), and emails you. Runs by itself on the 1st and 15th.</p>
+  <p>${runLine}</p>
+  <button class="act primary" id="rcgo" ${!d.can_start || running ? 'disabled' : ''}>Check rules now</button>
+  ${run.url ? ` <a href="${esc(run.url)}" target="_blank" rel="noopener" style="color:var(--live)">See the run on GitHub</a>` : ''}
+  <p class="muted" id="rcmsg"></p>
+  <p class="muted">Last rewrite: ${d.ran_at ? esc(ago(d.ran_at)) : 'never'} · mode: ${esc(d.mode || '—')}${d.skipped ? ` · <span class="warn">${esc(d.skipped)}</span>` : ''} · last email: ${d.last_email ? esc(ago(d.last_email)) : 'none yet'}</p></div>
+  <div class="card"><h3>Changed automatically</h3>${changes ? `<table><tr><th>Rule</th><th>When</th><th></th><th>What changed</th></tr>${changes}</table>` : '<p class="muted">Nothing yet.</p>'}
+  ${(d.changes || []).some((c) => c.applied && !c.undone) ? `<p><button class="act" id="rcundo" ${!d.can_start || running ? 'disabled' : ''}>Take back every automatic change</button></p>` : ''}</div>
+  <div class="card"><h3>Needs you</h3>${unsure || '<p class="muted">Nothing.</p>'}</div>
+  <div class="card"><h3>On the official pages but not in the app</h3>${newRules || '<p class="muted">Nothing.</p>'}</div>
+  <div class="card"><h3>Protected areas on the map</h3>${map || '<p class="muted">Not checked yet.</p>'}<p class="muted">Map checked ${d.map_checked_at ? esc(ago(d.map_checked_at)) : 'never'}.</p></div>
+  ${d.can_start ? '' : `<div class="card"><h3>Turn the button on (one time)</h3><ol class="muted">
+  <li>GitHub → your picture → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li>
+  <li>Name it "Channel Nav rules button". Repository access: <b>Only select repositories</b> → ${esc(d.repo)}. Permissions → Repository permissions → <b>Actions: Read and write</b>. Generate, then copy it.</li>
+  <li>Render → your API service → Environment → Add variable: <b>GITHUB_ACTIONS_TOKEN</b> = the token → Save. (On Oracle it goes in the same place as the other settings.)</li></ol></div>`}`;
+  const go = async (job) => {
+    $('#rcmsg').textContent = 'Starting…';
+    try { await proApi('/admin/rules/check', { job }); $('#rcmsg').textContent = 'Started. It takes about 5–10 minutes; this page refreshes by itself.'; rcTimer = setTimeout(rulesCheck, 15000); }
+    catch (e) { $('#rcmsg').textContent = e.message || String(e); }
+  };
+  if ($('#rcgo')) $('#rcgo').onclick = () => go('update');
+  if ($('#rcundo')) $('#rcundo').onclick = () => { if (confirm('Take back every automatic rules change? The hand-checked rules show again.')) go('undo'); };
+  if (running) rcTimer = setTimeout(() => { if ($('#rcgo')) rulesCheck(); }, 30000);
 }
 
 // ---------- audit ----------
