@@ -57,7 +57,12 @@ jobs:
         run: |
           if [ ! -f attention.md ]; then echo "Nothing new — no email."; exit 0; fi
           cat attention.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" -q .has_issues)" != "true" ]; then
+            echo "::error::Issues are turned off for this repo, so the email can't be sent. Turn on: repo Settings → General → Features → Issues. The update itself worked; the next run emails this again."
+            exit 1
+          fi
           gh label create rules-update --color D02BC8 --description "Automatic rules check" --force
           N=$(gh issue list --label rules-update --state open --json number -q '.[0].number')
           if [ -n "$N" ]; then gh issue comment "$N" --body-file attention.md;
           else gh issue create --title "Rules update: $(date +%Y-%m-%d)" --label rules-update --body-file attention.md; fi
+          python -m regs.report --sent

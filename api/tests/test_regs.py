@@ -303,7 +303,9 @@ def test_email_lists_new_things_once():
             "changes": {"added": ["New Reef SMR"]}, "unclassified": ["Odd Area XYZ"]}]}).encode())
     md = report.build(st)
     assert "sheephead" in md.lower() and "barracuda" in md.lower() and "New Reef SMR" in md and "Odd Area XYZ" in md and "undo" in md
-    assert report.build(st) is None   # nothing new → no second email
+    assert report.build(st) is not None   # email step failed / not sent yet → told again next time
+    assert report.mark_sent(st) > 0
+    assert report.build(st) is None   # sent → nothing new → no second email
 
 
 def test_app_has_the_same_mpa_text_built_in():

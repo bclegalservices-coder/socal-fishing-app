@@ -78,14 +78,27 @@ def build(store, now: datetime | None = None) -> str | None:
     md += ["---", "To take back every automatic change: GitHub → Actions → **Rules update** → Run workflow → job `undo`.",
            "Official pages: https://wildlife.ca.gov/Fishing/Ocean/Regulations/Fishing-Map/southern · "
            "https://wildlife.ca.gov/Fishing/Ocean/Regulations/Groundfish-Summary · https://wildlife.ca.gov/Conservation/Marine/MPAs"]
-    st["seen"] = sorted(seen | {fp(x) for v in secs.values() for x in v})[-2000:]
-    st["last"] = now.isoformat()
+    # Dec 26: only marked as told once the email really went out (`python -m regs.report --sent`), so a failed
+    # email step (e.g. Issues turned off) doesn't swallow the news — the next run tells it again.
+    st["pending"] = sorted({fp(x) for v in secs.values() for x in v})
     store.put(REPORT_KEY, json.dumps(st).encode(), "application/json")
     return "\n".join(md)
 
 
+def mark_sent(store, now: datetime | None = None) -> int:
+    st = _j(store, REPORT_KEY)
+    pend = st.pop("pending", [])
+    st["seen"] = sorted(set(st.get("seen", [])) | set(pend))[-2000:]
+    st["last"] = (now or datetime.now(timezone.utc)).isoformat()
+    store.put(REPORT_KEY, json.dumps(st).encode(), "application/json")
+    return len(pend)
+
+
 if __name__ == "__main__":
     from core.storage import get_store
+    if "--sent" in sys.argv:
+        print(f"Marked {mark_sent(get_store())} item(s) as emailed.")
+        sys.exit(0)
     text = build(get_store())
     if text:
         Path("attention.md").write_text(text, encoding="utf-8")
