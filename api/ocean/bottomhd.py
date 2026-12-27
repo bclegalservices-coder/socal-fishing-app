@@ -508,7 +508,7 @@ def overview(store, base: str, bbox: tuple, top_z: int, low_z: int = OVERVIEW_Z,
     return n
 
 
-API_URL = os.environ.get("API_URL", "https://fishing-app-api-pzto.onrender.com")
+API_URL = os.environ.get("API_URL", "https://api.channelnav.app")
 
 
 def published_style(http, log=print) -> dict:

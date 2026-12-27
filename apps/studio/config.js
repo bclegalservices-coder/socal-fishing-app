@@ -2,7 +2,7 @@
 window.STUDIO = {
   supabaseUrl: 'https://YOUR-PROJECT.supabase.co',
   anonKey: 'YOUR-SUPABASE-ANON-PUBLIC-KEY',
-  apiUrl: 'https://fishing-app-api.onrender.com',
+  apiUrl: 'https://api.channelnav.app',
   appName: 'Your App Name',             // what advertisers see at the top
   contactEmail: 'you@example.com',      // shown to advertisers for questions
 };

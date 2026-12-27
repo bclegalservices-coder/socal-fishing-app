@@ -29,7 +29,7 @@ REPO_STUDIO = os.path.dirname(os.path.abspath(__file__))
 SPOTS_FILE = os.path.join(REPO_STUDIO, "spots.json")
 NOTES_FILE = os.path.join(REPO_STUDIO, "notes-for-developer.md")
 CHART_HELPER = os.environ.get("CHART_HELPER", "https://channelnav-chart.bclegalservices.workers.dev")
-API_URL = os.environ.get("API_URL", "https://fishing-app-api-pzto.onrender.com")
+API_URL = os.environ.get("API_URL", "https://api.channelnav.app")
 HD_MIN_Z, HD_MAX_Z = 11, 18
 SURVEY_CACHE_GB = float(os.environ.get("STUDIO_SURVEY_GB", "12"))
 

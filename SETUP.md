@@ -102,7 +102,7 @@ If Git asks for a password, GitHub no longer accepts your normal password. Eithe
    - `DATABASE_URL` → paste the string from Part D step 4.
    - `NWS_USER_AGENT` → `(fishing-app-dev, your-email@example.com)` — the National Weather Service requires this later.
 4. Click **Apply**. The first deploy takes 3–5 minutes. Watch the **Logs** tab; wait for "Your service is live".
-5. Copy your service URL from the top of the page, e.g. `https://fishing-app-api.onrender.com`.
+5. Copy your service URL from the top of the page, e.g. `https://api.channelnav.app`.
 
 Open these in your browser (use your own URL):
 
@@ -151,7 +151,7 @@ Now edit two things in VS Code:
 2. Create a file **`mobile/.env`** with these lines (your Render URL, and the Supabase values from Part D step 5):
 
 ```
-EXPO_PUBLIC_API_URL=https://fishing-app-api.onrender.com
+EXPO_PUBLIC_API_URL=https://api.channelnav.app
 EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-public-key
 ```
@@ -740,7 +740,7 @@ Render → your service → **Environment** → add `STORAGE` = `r2` and the sam
 (it redeploys). Then test in PowerShell (use your Render URL):
 
 ```powershell
-$api = "https://fishing-app-api.onrender.com"
+$api = "https://api.channelnav.app"
 Invoke-RestMethod "$api/layers" | ConvertTo-Json -Depth 6
 Invoke-RestMethod "$api/conditions?lat=33.45&lon=-118.0" | ConvertTo-Json -Depth 8
 Invoke-RestMethod "$api/buoys" | ConvertTo-Json -Depth 4

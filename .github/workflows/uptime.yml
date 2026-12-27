@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      API_URL: ${{ vars.API_URL || 'https://fishing-app-api-pzto.onrender.com' }}
+      API_URL: ${{ vars.API_URL || 'https://api.channelnav.app' }}
       CHART_HELPER_URL: ${{ vars.CHART_HELPER_URL || 'https://channelnav-chart.bclegalservices.workers.dev' }}
     steps:
       - uses: actions/checkout@v4

@@ -14,8 +14,8 @@
 //   /glyphs/<font>/<range>.pbf     (Nov 12) → letters for the depth numbers on the new contour lines
 //   /radar/<z>/<x>/<y>.png?t=…     (Nov 17) → smooth rain radar from the app's server, kept so it's drawn once
 
-// The app's server, pinged by the keep-awake timer at the bottom of this file.
-const API_BASE = 'https://fishing-app-api-pzto.onrender.com';
+// The app's server (Oracle, behind Cloudflare, since Dec 27). Radar comes from here; the timer at the bottom pings it.
+const API_BASE = 'https://api.channelnav.app';
 const KEEP_AWAKE = `${API_BASE}/health`;
 
 const CHART = 'https://gis.charttools.noaa.gov/arcgis/rest/services/MCS/NOAAChartDisplay/MapServer/exts/MaritimeChartService/MapServer/export';

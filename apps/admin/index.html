@@ -109,10 +109,11 @@ tr.exp>td{padding:0;border-bottom:0}.panel{display:none}.panel.open{display:bloc
 // ---------- setup ----------
 if (/[?&]reset\b/.test(location.search)) { localStorage.removeItem('admin-cfg'); history.replaceState(null, '', location.pathname); }
 const cfg = JSON.parse(localStorage.getItem('admin-cfg') || 'null');
-// The Render API base. Only the Pro and Data-health tabs use it; everything else talks to Supabase directly.
-// Fall back to the live URL when the per-browser config left it blank (that was the "Load failed" cause).
-const DEFAULT_API = 'https://fishing-app-api-pzto.onrender.com';
-const apiBase = () => ((cfg && cfg.api) || DEFAULT_API).replace(/\/$/, '');
+// The API server (Oracle since Dec 27, behind Cloudflare at api.channelnav.app). The Pro, Data health, Check rules and
+// Voice plays tabs use it; everything else talks to Supabase directly.
+// A browser that saved the old Render address (or nothing) uses the new one automatically.
+const DEFAULT_API = 'https://api.channelnav.app';
+const apiBase = () => ((cfg && cfg.api && !/onrender\.com/.test(cfg.api)) ? cfg.api : DEFAULT_API).replace(/\/$/, '');
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ago = (t) => { if (!t) return 'never'; const h = (Date.now() - new Date(t)) / 36e5; return h < 1 ? `${Math.round(h * 60)} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
@@ -121,7 +122,7 @@ let sb, me;
 function setupForm() {
   $('#main').innerHTML = `<div class="card"><h2>Connect</h2><p class="muted">Saved in this browser only. Use the public anon key — never the service_role key.</p>
   <label>Supabase URL</label><input id="u" placeholder="https://xxxx.supabase.co"><label>Supabase anon public key</label><input id="k">
-  <label>API URL (Render)</label><input id="a" placeholder="https://fishing-app-api-pzto.onrender.com"><br><br><button class="act primary" id="save">Save</button></div>`;
+  <label>API URL (leave blank for the normal one)</label><input id="a" placeholder="https://api.channelnav.app"><br><br><button class="act primary" id="save">Save</button></div>`;
   $('#save').onclick = () => { localStorage.setItem('admin-cfg', JSON.stringify({ url: $('#u').value.trim(), key: $('#k').value.trim(), api: $('#a').value.trim().replace(/\/$/, '') })); location.reload(); };
 }
 
