@@ -343,14 +343,17 @@ export default {
     if (u.pathname === '/pro/done') {
       const ok = p.get('ok');
       const title = ok ? "You're all set 🎣" : 'All done';
-      const msg = ok ? "Channel Nav Pro is active. Head back to the app — spotter planes are unlocked."
+      const msg = ok ? "Channel Nav Pro is active. Spotter planes are unlocked."
                      : 'You can close this tab and head back to the Channel Nav app.';
       const html = `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">`
         + `<title>${title}</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:flex;`
         + `align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;background:#0b1e33;color:#eaf2fb}`
         + `.c{max-width:360px;text-align:center;padding:28px}h1{font-size:22px;margin:0 0 10px}p{opacity:.85;line-height:1.5}`
         + `a{display:inline-block;margin-top:18px;background:#2e7fd6;color:#fff;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:600}</style>`
-        + `<div class=c><h1>${title}</h1><p>${msg}</p><a href="channelnav://">Open Channel Nav</a></div>`;
+        + `.b{margin-top:22px;background:#12325c;border-radius:14px;padding:14px 16px;font-size:15px;line-height:1.5}.b b{color:#fff}`
+        + `<div class=c><h1>${title}</h1><p>${msg}</p>`
+        + `<div class=b>To go back, tap <b>&#9664; Channel Nav</b> in the very top-left corner of your screen.<br>`
+        + `<span style="opacity:.75">Or swipe up and open Channel Nav.</span></div></div>`;
       return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
     }
     // Dec 8: our OWN branded checkout page (Stripe's Payment Element lives inside it, so the card stays PCI-safe).

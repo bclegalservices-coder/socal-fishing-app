@@ -90,29 +90,58 @@ async def _get_row(conn, uid: str) -> dict | None:
     return await (await conn.execute("select * from subscriptions where user_id = %s", (uid,))).fetchone()
 
 
+def _trial_available(row: dict | None) -> bool:
+    """Dec 27: has this member never had the free trial (and never paid)? Then their first tap on spotter planes starts it."""
+    if not row:
+        return True
+    return (not row.get("comp") and not row.get("stripe_subscription_id") and not row.get("trial_ends_at")
+            and row.get("status") in ("inactive", "none", None))
+
+
 async def me(pool, token: str) -> dict:
-    """The app calls this on launch. Starts the 10-day trial for a brand-new member, ends it when it's up."""
+    """The app calls this on launch. Dec 27: it no longer starts the trial (the member's first tap on spotter
+    planes does, via /pro/trial); it only reports it, and ends it when it's up."""
     user = await user_from_token(token)
     if not user:
         raise PermissionError("Please sign in again.")
-    uid, email = user["id"], user.get("email")
+    uid = user["id"]
     async with pool.connection() as conn:
         if await _is_admin(conn, uid):                    # the owner and any admin always have full Pro — never paywalled
-            return entitlement({"tier": "pro", "status": "active", "comp": True})
+            return {**entitlement({"tier": "pro", "status": "active", "comp": True}), "trial_available": False}
         row = await _get_row(conn, uid)
-        if row is None:                                   # brand-new member: start the free trial
-            ends = _now() + timedelta(days=TRIAL_DAYS)
-            await conn.execute(
-                """insert into subscriptions (user_id, tier, status, started_at, trial_ends_at, expires_at, email, updated_at)
-                   values (%s,'pro','trialing',now(),%s,%s,%s,now())
-                   on conflict (user_id) do nothing""", (uid, ends, ends, email))
-            row = await _get_row(conn, uid)
-        elif (row.get("status") == "trialing" and not row.get("comp")
+        if (row and row.get("status") == "trialing" and not row.get("comp")
               and not row.get("stripe_subscription_id") and row.get("trial_ends_at")
               and row["trial_ends_at"] <= _now()):        # trial is over and they never subscribed
             await conn.execute("update subscriptions set status='expired', updated_at=now() where user_id=%s", (uid,))
             row = await _get_row(conn, uid)
-    return entitlement(row)
+    return {**entitlement(row), "trial_available": _trial_available(row)}
+
+
+async def start_trial(pool, token: str) -> dict:
+    """Dec 27: the member tapped spotter planes for the first time → start their free 10-day trial (no card).
+    Only ever once per account; calling it again just returns where they stand."""
+    user = await user_from_token(token)
+    if not user:
+        raise PermissionError("Please sign in first.")
+    uid, email = user["id"], user.get("email")
+    async with pool.connection() as conn:
+        if await _is_admin(conn, uid):
+            return {**entitlement({"tier": "pro", "status": "active", "comp": True}), "trial_available": False, "started": False}
+        row = await _get_row(conn, uid)
+        started = False
+        if _trial_available(row):
+            ends = _now() + timedelta(days=TRIAL_DAYS)
+            if row is None:
+                await conn.execute(
+                    """insert into subscriptions (user_id, tier, status, started_at, trial_ends_at, expires_at, email, updated_at)
+                       values (%s,'pro','trialing',now(),%s,%s,%s,now())
+                       on conflict (user_id) do nothing""", (uid, ends, ends, email))
+            else:
+                await conn.execute("update subscriptions set tier='pro', status='trialing', started_at=now(), trial_ends_at=%s, expires_at=%s, updated_at=now() where user_id=%s",
+                                   (ends, ends, uid))
+            row = await _get_row(conn, uid)
+            started = True
+    return {**entitlement(row), "trial_available": _trial_available(row), "started": started}
 
 
 # ------------------------------------------------------------------ subscribe / manage (Stripe)
@@ -289,8 +318,8 @@ async def webhook(pool, payload: bytes, signature: str | None) -> dict:
 ADMIN_LIST_SQL = """
 select s.user_id::text, s.tier, s.status, s.comp, s.comp_note, s.email,
        s.trial_ends_at, s.current_period_end, s.cancel_at_period_end, s.expires_at, s.updated_at,
-       coalesce(p.email, s.email) as account_email
-from subscriptions s left join profiles p on p.id = s.user_id
+       coalesce(u.email::text, s.email) as account_email
+from subscriptions s left join auth.users u on u.id = s.user_id
 order by (s.status='active') desc, s.updated_at desc
 limit 500"""
 
@@ -313,7 +342,12 @@ async def admin_require(pool, token: str) -> str:
 async def admin_list(pool, token: str) -> dict:
     await admin_require(pool, token)
     async with pool.connection() as conn:
-        rows = await (await conn.execute(ADMIN_LIST_SQL)).fetchall()
+        try:
+            rows = await (await conn.execute(ADMIN_LIST_SQL)).fetchall()
+        except Exception:                                # no access to auth.users → just the saved email
+            await conn.rollback() if hasattr(conn, "rollback") else None
+            rows = await (await conn.execute(ADMIN_LIST_SQL.replace("coalesce(u.email::text, s.email)", "s.email")
+                                             .replace("left join auth.users u on u.id = s.user_id", ""))).fetchall()
         counts = await (await conn.execute(
             """select count(*) filter (where comp) comp,
                       count(*) filter (where not comp and status='active') paid,

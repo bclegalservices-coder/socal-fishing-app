@@ -61,6 +61,10 @@ class _Conn:
             s["subs"].setdefault(uid, {"user_id": uid, "tier": "pro", "status": "trialing", "comp": False,
                                        "started_at": _now(), "trial_ends_at": ends, "expires_at": ends, "email": email})
             return _Res([])
+        if q.startswith("update subscriptions set tier='pro', status='trialing'"):
+            ends, _, uid = params
+            s["subs"][uid].update({"tier": "pro", "status": "trialing", "trial_ends_at": ends, "expires_at": ends})
+            return _Res([])
         if q.startswith("update subscriptions set status='expired'"):
             s["subs"][params[0]]["status"] = "expired"
             return _Res([])
@@ -160,16 +164,26 @@ def test_me_starts_trial_then_expires(monkeypatch=None):
     monkeypatch_env(mp)
     pool, _ = _patch(mp, store)
     try:
-        e = asyncio.run(P.me(pool, "tok"))
-        assert e["pro"] and e["status"] == "trialing" and e["trial_days_left"] in (P.TRIAL_DAYS - 1, P.TRIAL_DAYS)
-        # second launch: still the same trial, no duplicate row
+        # Dec 27: signing in alone does NOT start the trial — it's offered
+        e0 = asyncio.run(P.me(pool, "tok"))
+        assert not e0["pro"] and e0["status"] == "none" and e0["trial_available"] and not store["subs"]
+        # first tap on spotter planes starts it
+        e = asyncio.run(P.start_trial(pool, "tok"))
+        assert e["started"] and e["pro"] and e["status"] == "trialing" and e["trial_days_left"] in (P.TRIAL_DAYS - 1, P.TRIAL_DAYS)
+        assert not e["trial_available"]
+        # tapping again doesn't restart it; next launch sees the same trial, no duplicate row
+        again = asyncio.run(P.start_trial(pool, "tok"))
+        assert not again["started"] and again["pro"]
         e2 = asyncio.run(P.me(pool, "tok"))
         assert e2["pro"] and len(store["subs"]) == 1
         # jump past the trial end -> locks
         store["subs"]["u1"]["trial_ends_at"] = _now() - timedelta(minutes=1)
         store["subs"]["u1"]["expires_at"] = _now() - timedelta(minutes=1)
         e3 = asyncio.run(P.me(pool, "tok"))
-        assert not e3["pro"] and e3["status"] == "expired"
+        assert not e3["pro"] and e3["status"] == "expired" and not e3["trial_available"]
+        # an expired trial can't be started again
+        e4 = asyncio.run(P.start_trial(pool, "tok"))
+        assert not e4["started"] and not e4["pro"]
     finally:
         mp.undo()
 
@@ -183,6 +197,19 @@ def _sign(body, secret):
     import time
     ts = int(time.time())
     return f"t={ts},v1=" + hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
+
+
+def test_trial_after_opening_checkout_first():
+    """Someone who opened checkout (row 'inactive', never paid, never trialed) still gets the trial on first tap."""
+    mp = _MP(); store = {"subs": {"u1": {"user_id": "u1", "tier": "pro", "status": "inactive", "comp": False, "email": "c@x.com"}}, "admins": set()}
+    monkeypatch_env(mp)
+    pool, _ = _patch(mp, store)
+    try:
+        assert asyncio.run(P.me(pool, "tok"))["trial_available"]
+        e = asyncio.run(P.start_trial(pool, "tok"))
+        assert e["started"] and e["pro"] and e["status"] == "trialing"
+    finally:
+        mp.undo()
 
 
 def test_webhook_subscribe_renew_fail_cancel():

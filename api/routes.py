@@ -372,6 +372,16 @@ async def rules_admin_check(request: Request, body: dict = Body(default={})):
         raise HTTPException(400, str(e))
 
 
+@router.post("/pro/trial")
+async def pro_trial(request: Request):
+    """Dec 27: first tap on spotter planes → start the member's free 10-day trial (no card)."""
+    from features import pro as pro_mod
+    try:
+        return await pro_mod.start_trial(getattr(request.app.state, "pool", None), _tok(request))
+    except PermissionError as e:
+        raise HTTPException(401, str(e))
+
+
 @router.get("/pro/admin/list")
 async def pro_admin_list(request: Request):
     from features import pro as pro_mod

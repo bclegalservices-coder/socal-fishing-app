@@ -3,7 +3,7 @@
 // "planes circling" banner and spotter-plane push alerts. Plain air traffic stays free.
 //
 // The switch is Admin → Settings → spotter_premium. While it's OFF (now), everyone gets spotter planes free and the
-// trial never starts. When it's ON, the server (/pro/me) gives each member a 10-day free trial (no card); after that
+// trial never starts. When it's ON, a member's first tap on spotter planes starts a 10-day free trial (no card); after that
 // the feature locks until they subscribe. Subscribing / cancelling happens on Stripe's web pages (opened in the
 // browser), which is why no card UI lives in the app.
 import { useEffect, useState } from 'react';
@@ -25,13 +25,16 @@ export type ProState = {
   loading: boolean;
   trialLocal?: boolean;        // (old) signed-out device trial — no longer used
   signedIn?: boolean;          // Dec 27: false = show "Create free account" instead of Subscribe
+  trialAvailable?: boolean;    // Dec 27: signed in, never had the trial → first tap on spotter planes starts it
 };
 
 const FREE: ProState = { gated: false, pro: false, locked: false, status: 'none', trialDaysLeft: null, renewsAt: null, cancelAtPeriodEnd: false, stripe: false, loading: false };
 let cache: { at: number; state: ProState } | null = null;
+const listeners = new Set<(s: ProState) => void>();
+function publish(s: ProState) { cache = { at: Date.now(), state: s }; listeners.forEach((fn) => fn(s)); }
 
 // Dec 27: no more signed-out device trial. Spotter planes stay locked until the person makes a free account; the
-// account's 10-day server trial (/pro/me) starts then. That gives everyone a real reason to sign up, and closes the
+// account's 10-day trial starts on their first tap on spotter planes (/pro/trial). That gives everyone a real reason to sign up, and closes the
 // "10 days on the phone, then 10 more after signing up" loophole.
 
 async function token(): Promise<string | null> {
@@ -39,7 +42,7 @@ async function token(): Promise<string | null> {
   try { return (await supabase.auth.getSession()).data.session?.access_token ?? null; } catch { return null; }
 }
 
-/** Ask the server: on a free trial? subscribed? locked? (Starts the 10-day trial the first time.) */
+/** Ask the server: on a free trial? subscribed? locked? Can they still start the trial? */
 export async function fetchPro(force = false): Promise<ProState> {
   const gated = !!currentConfig().spotter_premium;
   if (!gated) { cache = { at: Date.now(), state: { ...FREE } }; return cache.state; }
@@ -59,6 +62,7 @@ export async function fetchPro(force = false): Promise<ProState> {
       gated: true, pro: !!d.pro, locked: !d.pro, status: (d.status ?? 'none') as ProStatus,
       trialDaysLeft: d.trial_days_left ?? null, renewsAt: d.renews_at ?? null,
       cancelAtPeriodEnd: !!d.cancel_at_period_end, stripe: !!d.stripe, loading: false, signedIn: true,
+      trialAvailable: !!d.trial_available,
     };
     cache = { at: Date.now(), state };
     return state;
@@ -89,10 +93,12 @@ export function usePro(): ProState {
     let alive = true;
     const run = (force = false) => fetchPro(force).then((s) => { if (alive) setState(s); }).catch(() => {});
     run();
+    const onPub = (s: ProState) => { if (alive) setState(s); };
+    listeners.add(onPub);
     const offCfg = onConfig(() => run(true));               // admin flips the Pro switch
     const appSub = AppState.addEventListener('change', (st) => { if (st === 'active') run(); });
     const authSub = supabaseReady ? supabase.auth.onAuthStateChange(() => { cache = null; run(true); }) : null;
-    return () => { alive = false; offCfg(); appSub.remove(); authSub?.data.subscription.unsubscribe(); };
+    return () => { alive = false; listeners.delete(onPub); offCfg(); appSub.remove(); authSub?.data.subscription.unsubscribe(); };
   }, []);
   return state;
 }
@@ -136,3 +142,21 @@ export async function openManage(): Promise<string | null> {
 }
 
 export function refreshProSoon() { cache = null; }
+
+/** Dec 27: the member's first tap on spotter planes — start their free 10-day trial (no card). Returns an error, or null. */
+export async function startTrial(): Promise<string | null> {
+  const t = await token();
+  if (!t || !API_URL) return 'Please sign in first.';
+  try {
+    const r = await fetch(`${API_URL}/pro/trial`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return d.detail || "Couldn't start your trial. Please try again.";
+    publish({
+      gated: true, pro: !!d.pro, locked: !d.pro, status: (d.status ?? 'none') as ProStatus,
+      trialDaysLeft: d.trial_days_left ?? null, renewsAt: d.renews_at ?? null,
+      cancelAtPeriodEnd: !!d.cancel_at_period_end, stripe: !!d.stripe, loading: false, signedIn: true,
+      trialAvailable: !!d.trial_available,
+    });
+    return null;
+  } catch { return "Couldn't reach the server. Please try again."; }
+}

@@ -1,13 +1,13 @@
 // Channel Nav Pro paywall (Nov 22). Shown when someone taps a locked spotter feature, or from the Me tab.
 // Explains the feature, the 10-day free trial and the $4.99/month price, with the legal auto-renew disclosure and
 // one-tap links to subscribe / manage (Stripe) and to the Terms & Privacy.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, makeStyles } from '../theme';
 import { PRIVACY_URL, TERMS_URL } from '../config';
-import { openManage, startSubscribe, usePro } from '../pro';
+import { openManage, startSubscribe, startTrial, usePro } from '../pro';
 import { goSignIn } from '../signup';
 import { track } from '../analytics';
 
@@ -18,27 +18,49 @@ const PERKS = [
   ['time', 'Spotter history', "Where spotters worked earlier today, even after they've flown off."],
 ] as const;
 
-export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+// autoStart (Dec 27): opened by tapping a spotter feature on the map → a member who never had the trial gets it
+// started right away. From the Me tab it's offered with a button instead.
+export function ProPaywall({ visible, onClose, autoStart = false }: { visible: boolean; onClose: () => void; autoStart?: boolean }) {
   const st = useSt();
   const insets = useSafeAreaInsets();
   const pro = usePro();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Dec 27: first tap on spotter planes (signed in, never trialed) starts the free trial right here, no card.
+  const [starting, setStarting] = useState(false);
+  const [justStarted, setJustStarted] = useState(false);
+  const tried = useRef(false);
+  const kickOff = async () => {
+    setStarting(true); setErr(null);
+    const e = await startTrial();
+    setStarting(false);
+    if (e) setErr(e); else { setJustStarted(true); track('pro_trial_start'); }
+  };
+  useEffect(() => {
+    if (!visible) { tried.current = false; setJustStarted(false); return; }
+    if (autoStart && pro.signedIn && pro.trialAvailable && !tried.current) { tried.current = true; kickOff(); }
+  }, [visible, pro.signedIn, pro.trialAvailable]);
 
   const subscribed = pro.status === 'active' || pro.status === 'past_due';
   // Dec 27: signed out → explain the free account first ("How it works"), then they get the 10-day trial.
   const signedOut = pro.signedIn === false && !subscribed && pro.status !== 'comp';
   const comp = pro.status === 'comp';
+  const trialOn = pro.status === 'trialing' && (pro.trialDaysLeft ?? 0) > 0 && !subscribed;
   const renew = pro.renewsAt ? new Date(pro.renewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : null;
 
-  const headline = comp ? "You've got Pro, on the house"
+  const headline = starting ? 'Starting your free 10-day trial…'
+    : justStarted ? 'Your free 10-day trial has started'
+    : comp ? "You've got Pro, on the house"
     : subscribed ? (pro.cancelAtPeriodEnd ? 'Your Pro ends soon' : "You're a Pro member")
     : pro.status === 'trialing' ? `Pro free trial — ${pro.trialDaysLeft ?? 0} day${pro.trialDaysLeft === 1 ? '' : 's'} left`
     : 'Unlock spotter planes';
 
-  const sub = comp ? 'Enjoy — a friend of the app.'
+  const sub = starting ? 'One moment. No card needed.'
+    : justStarted ? 'Spotter planes are unlocked.'
+    : pro.signedIn && pro.trialAvailable ? 'Try every Pro feature free for 10 days. No card needed.'
+    : comp ? 'Enjoy — a friend of the app.'
     : subscribed ? (pro.cancelAtPeriodEnd ? `Access runs until ${renew}. You can turn it back on anytime.` : renew ? `$4.99/month · renews ${renew}` : '$4.99/month')
-    : pro.status === 'trialing' ? 'After your trial, keep it for $4.99/month. Cancel anytime.'
+    : pro.status === 'trialing' ? 'Spotter planes are unlocked. Your free trial is on.'
     : signedOut ? 'Try every Pro feature free for 10 days. Keep it for $4.99/month only if you love it.'
     : 'Your free trial has ended. Keep spotter planes for $4.99/month.';
 
@@ -95,15 +117,28 @@ export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: ()
               <Pressable style={st.primary} onPress={doManage} disabled={busy}>
                 {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.primaryT}>Manage or cancel</Text>}
               </Pressable>
+            ) : starting ? (
+              <View style={st.primary}><ActivityIndicator color="#fff" /></View>
+            ) : pro.signedIn && pro.trialAvailable ? (
+              <Pressable style={st.primary} onPress={kickOff} accessibilityRole="button"><Text style={st.primaryT}>Start my free 10-day trial</Text></Pressable>
+            ) : trialOn ? (
+              // Dec 27: during the free trial there is NO card step. Card is asked for only once the 10 days are up.
+              <>
+                <View style={st.noCard}>
+                  <Ionicons name="card-outline" size={18} color={colors.live} />
+                  <Text style={st.noCardT}>No card needed. Enjoy all {pro.trialDaysLeft} day{pro.trialDaysLeft === 1 ? '' : 's'} free. If you want to keep Pro after that, we'll ask then.</Text>
+                </View>
+                <Pressable style={st.primary} onPress={onClose} accessibilityRole="button"><Text style={st.primaryT}>Show me spotter planes</Text></Pressable>
+              </>
             ) : pro.stripe ? (
               <Pressable style={st.primary} onPress={doSubscribe} disabled={busy}>
-                {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.primaryT}>{pro.status === 'trialing' ? 'Subscribe — $4.99/month' : 'Subscribe — $4.99/month'}</Text>}
+                {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.primaryT}>Subscribe — $4.99/month</Text>}
               </Pressable>
             ) : (
               <View style={[st.primary, { opacity: 0.6 }]}><Text style={st.primaryT}>Subscriptions open soon</Text></View>
             )}
 
-            <Pressable onPress={onClose} style={st.later}><Text style={st.laterT}>{subscribed || comp ? 'Done' : 'Not now'}</Text></Pressable>
+            {trialOn ? null : <Pressable onPress={onClose} style={st.later}><Text style={st.laterT}>{subscribed || comp ? 'Done' : 'Not now'}</Text></Pressable>}
 
             {/* Legal auto-renew disclosure (required) */}
             {!comp ? (
@@ -124,7 +159,7 @@ export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: ()
 
 const HOW = [
   ['1', 'Create a free account', 'Just your email. We send a code, no password and no card.'],
-  ['2', 'Your 10-day Pro trial starts', 'Spotter planes unlock right away. Nothing to pay.'],
+  ['2', 'Tap spotter planes to start your trial', '10 days of Pro, free. No card needed.'],
   ['3', 'Keep Pro for $4.99/month', 'Only if you choose to. Cancel in one tap, anytime.'],
 ] as const;
 
@@ -138,6 +173,8 @@ const useSt = makeStyles((c) => ({
   stepB: { fontSize: 13.5, color: c.muted, marginTop: 1, lineHeight: 19 },
   free: { flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 12 },
   freeT: { flex: 1, fontSize: 13.5, color: c.muted, lineHeight: 19 },
+  noCard: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: c.panelSolid, borderRadius: 12, borderWidth: 1, borderColor: c.border, padding: 12, marginBottom: 12 },
+  noCardT: { flex: 1, color: c.text, fontSize: 14.5, lineHeight: 20 },
   signin: { alignItems: 'center', paddingVertical: 12 },
   signinT: { color: c.accent, fontSize: 15, fontWeight: '700' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },

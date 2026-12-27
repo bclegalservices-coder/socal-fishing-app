@@ -39,7 +39,7 @@ EVENTS = {
     "weather_extended_open", "weather_search_pick", "theme_picked", "trip_replay",
     "captain_apply", "bite_post", "spot_card_more", "bite_audio_play", "bite_audio_done",
     # Dec 27: sign-up prompts (props.how / props.where / props.added).
-    "pro_signup_tap", "signup_nudge", "signup_nudge_tap", "welcome_view", "welcome_create", "spots_restored", "feedback_sent", "ad_preview", "legal_accepted",
+    "pro_signup_tap", "pro_trial_start", "signup_nudge", "signup_nudge_tap", "welcome_view", "welcome_create", "spots_restored", "feedback_sent", "ad_preview", "legal_accepted",
 }
 BLOCKED_KEYS = re.compile(r"lat|lon|lng|coord|geom|position|email|phone|name|note|text|body|address|token", re.I)
 NAME_RE = re.compile(r"^[a-z_]{2,40}$")
