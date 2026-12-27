@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { ageText, getJSON } from '../api';
@@ -74,7 +75,7 @@ export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowO
   return (
     <View style={st.page}>
       <ProPaywall visible={proPay} onClose={() => setProPay(false)} />
-      <ScreenHeader title="Me" subtitle={session ? session.user.email ?? undefined : 'Not signed in — everything still works on this phone'} />
+      <ScreenHeader title="Me" subtitle={session ? session.user.email ?? undefined : 'Not signed in · free account below'} />
       <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
         {!supabaseReady ? <Card tone="warn"><Note>Sign-in isn't configured yet: add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to mobile/.env.</Note></Card>
           : !session ? <SignIn /> : null}
@@ -179,9 +180,17 @@ function SignIn() {
     if (error) Alert.alert('Not signed in', friendly(error)); else track('sign_in');
   };
   return (
-    <Card>
-      <Text style={st.h2}>Sign in or create an account</Text>
-      <Text style={st.p}>We email you a sign-in code — no password to remember. Your real name is never required. An account adds cloud backup, catch reports, your crew and the community.</Text>
+    <Card style={st.heroCard}>
+      <View style={st.badge}><Ionicons name="airplane" size={14} color={colors.accentInk} /><Text style={st.badgeT}>10 days of spotter planes, free</Text></View>
+      <Text style={st.hero}>Create your free account</Text>
+      {[
+        'Unlock Pro spotter planes for 10 days',
+        'Back up your spots so a new phone gets them too',
+        'Your crew, catch log and bite alerts, free forever',
+      ].map((t) => (
+        <View key={t} style={st.perk}><Ionicons name="checkmark" size={18} color={colors.live} /><Text style={st.perkT}>{t}</Text></View>
+      ))}
+      <Text style={st.note}>Just your email: we send a 6-digit code, no password and no card. Already have an account? Same steps. Your real name is never required.</Text>
       <TextInput value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.faint}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" style={st.input} editable={!sent} accessibilityLabel="Email" />
       {isDemo ? (
@@ -195,7 +204,7 @@ function SignIn() {
           <Btn label={busy ? 'Checking…' : 'Sign in'} kind="primary" onPress={verify} disabled={busy || code.length < 6} />
           <Pressable onPress={() => { setSent(false); setCode(''); }}><Text style={st.linkT}>Use a different email</Text></Pressable>
         </>
-      ) : <Btn label={busy ? 'Sending…' : 'Email me a code'} icon="mail-outline" kind="primary" onPress={send} disabled={busy || !email.includes('@')} />}
+      ) : <Btn label={busy ? 'Sending…' : 'Email me a sign-in code'} icon="mail-outline" kind="primary" onPress={send} disabled={busy || !email.includes('@')} />}
     </Card>
   );
 }
@@ -291,6 +300,13 @@ const useSt = makeStyles((colors) => ({
   input: { height: touch.min, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.inset, color: colors.text, paddingHorizontal: 12, fontSize: 16 },
   link: { paddingVertical: 8 },
   linkT: { color: colors.live, fontSize: 15 },
+  // Dec 27: the free-account card at the top of Me when signed out
+  heroCard: { borderWidth: 2, borderColor: colors.accent, gap: 10 },
+  badge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  badgeT: { color: colors.accentInk, fontSize: 12.5, fontWeight: '800' },
+  hero: { color: colors.text, fontSize: 22, fontWeight: '800' },
+  perk: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  perkT: { flex: 1, color: colors.text, fontSize: 14.5, lineHeight: 20 },
 }));
 
 /** Me → On the water → Coordinate format. Applies everywhere positions are shown. */

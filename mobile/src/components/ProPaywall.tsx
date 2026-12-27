@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, makeStyles } from '../theme';
 import { PRIVACY_URL, TERMS_URL } from '../config';
 import { openManage, startSubscribe, usePro } from '../pro';
+import { goSignIn } from '../signup';
+import { track } from '../analytics';
 
 const PERKS = [
   ['airplane', 'Spotter planes', 'See which planes are circling low over the water — usually a boat already on fish.'],
@@ -24,6 +26,8 @@ export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: ()
   const [err, setErr] = useState<string | null>(null);
 
   const subscribed = pro.status === 'active' || pro.status === 'past_due';
+  // Dec 27: signed out → explain the free account first ("How it works"), then they get the 10-day trial.
+  const signedOut = pro.signedIn === false && !subscribed && pro.status !== 'comp';
   const comp = pro.status === 'comp';
   const renew = pro.renewsAt ? new Date(pro.renewsAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : null;
 
@@ -35,9 +39,11 @@ export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: ()
   const sub = comp ? 'Enjoy — a friend of the app.'
     : subscribed ? (pro.cancelAtPeriodEnd ? `Access runs until ${renew}. You can turn it back on anytime.` : renew ? `$4.99/month · renews ${renew}` : '$4.99/month')
     : pro.status === 'trialing' ? 'After your trial, keep it for $4.99/month. Cancel anytime.'
+    : signedOut ? 'Try every Pro feature free for 10 days. Keep it for $4.99/month only if you love it.'
     : 'Your free trial has ended. Keep spotter planes for $4.99/month.';
 
   const doSubscribe = async () => { setBusy(true); setErr(null); const e = await startSubscribe(); setBusy(false); if (e) setErr(e); };
+  const doSignUp = (how: 'create' | 'sign_in') => { track('pro_signup_tap', { how }); onClose(); goSignIn(); };
   const doManage = async () => { setBusy(true); setErr(null); const e = await openManage(); setBusy(false); if (e) setErr(e); };
 
   return (
@@ -62,9 +68,30 @@ export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: ()
               ))}
             </View>
 
+            {signedOut ? (
+              <View style={st.how}>
+                <Text style={st.howH}>HOW IT WORKS</Text>
+                {HOW.map(([n, title, body]) => (
+                  <View key={n} style={st.step}>
+                    <View style={st.num}><Text style={st.numT}>{n}</Text></View>
+                    <View style={{ flex: 1 }}><Text style={st.stepT}>{title}</Text><Text style={st.stepB}>{body}</Text></View>
+                  </View>
+                ))}
+                <View style={st.free}>
+                  <Ionicons name="checkmark" size={18} color={colors.live} style={{ marginTop: 1 }} />
+                  <Text style={st.freeT}>Your free account also backs up your spots and lets you join a Crew. <Text style={{ fontWeight: '700', color: colors.text }}>Those stay free forever.</Text> Bite News is free for everyone, no account needed.</Text>
+                </View>
+              </View>
+            ) : null}
+
             {err ? <Text style={st.err}>{err}</Text> : null}
 
-            {comp ? null : subscribed ? (
+            {comp ? null : signedOut ? (
+              <>
+                <Pressable style={st.primary} onPress={() => doSignUp('create')} accessibilityRole="button"><Text style={st.primaryT}>Create free account</Text></Pressable>
+                <Pressable style={st.signin} onPress={() => doSignUp('sign_in')} accessibilityRole="button"><Text style={st.signinT}>Already have an account? Sign in</Text></Pressable>
+              </>
+            ) : subscribed ? (
               <Pressable style={st.primary} onPress={doManage} disabled={busy}>
                 {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.primaryT}>Manage or cancel</Text>}
               </Pressable>
@@ -95,7 +122,24 @@ export function ProPaywall({ visible, onClose }: { visible: boolean; onClose: ()
   );
 }
 
+const HOW = [
+  ['1', 'Create a free account', 'Just your email. We send a code, no password and no card.'],
+  ['2', 'Your 10-day Pro trial starts', 'Spotter planes unlock right away. Nothing to pay.'],
+  ['3', 'Keep Pro for $4.99/month', 'Only if you choose to. Cancel in one tap, anytime.'],
+] as const;
+
 const useSt = makeStyles((c) => ({
+  how: { backgroundColor: c.panelSolid, borderRadius: 16, borderWidth: 1, borderColor: c.border, padding: 14, gap: 12, marginBottom: 16 },
+  howH: { fontSize: 12.5, fontWeight: '800', letterSpacing: 1, color: c.accent },
+  step: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  num: { width: 28, height: 28, borderRadius: 14, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+  numT: { color: c.accentInk, fontSize: 14, fontWeight: '800' },
+  stepT: { fontSize: 15, fontWeight: '700', color: c.text },
+  stepB: { fontSize: 13.5, color: c.muted, marginTop: 1, lineHeight: 19 },
+  free: { flexDirection: 'row', gap: 8, borderTopWidth: 1, borderTopColor: c.line, paddingTop: 12 },
+  freeT: { flex: 1, fontSize: 13.5, color: c.muted, lineHeight: 19 },
+  signin: { alignItems: 'center', paddingVertical: 12 },
+  signinT: { color: c.accent, fontSize: 15, fontWeight: '700' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   card: { backgroundColor: c.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 20, paddingTop: 22, maxHeight: '92%' },
   x: { position: 'absolute', right: 12, top: 12, zIndex: 2, padding: 6 },

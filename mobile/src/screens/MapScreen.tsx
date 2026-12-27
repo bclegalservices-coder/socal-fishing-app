@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { bearingTrue, cardinal, distanceNm, formatLatLon } from '../geo';
 import { crossTrackNm, etaMinutes, SpeedEstimator, steerDelta, trackStats, type Pt, type TrackPoint } from '../nav';
 import * as store from '../storage';
+import { syncSpotsOnSignIn } from '../spotBackup';
+import { goSignIn, isSignedIn, nudgeDue } from '../signup';
 import { getJSON, onWater } from '../api';
 import { appendLocations, startTrack, stopTrack } from '../tracking';
 import type { Conditions } from '../types';
@@ -345,6 +347,20 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
     (Object.keys(layers.on) as (keyof typeof layers.on)[]).forEach((k) => { if (layers.on[k] && !prevOn.current[k]) track('layer_on', { layer: k }); });
     prevOn.current = layers.on;
   }, [layers]);
+  // Dec 27: free spot backup. On app start (if signed in) and on every sign-in, bring in spots from the member's
+  // cloud backup once per phone (never removes any), then keep the backup current (storage.saveSpots copies it up).
+  useEffect(() => {
+    const run = async () => {
+      const added = await syncSpotsOnSignIn(store.loadSpots, store.saveSpots).catch(() => 0);
+      if (added > 0) {
+        const sp = await store.loadSpots(); setMySpots(sp); onSpotsChanged?.(sp);
+        setToast(`${added} spot${added === 1 ? '' : 's'} restored from your account backup.`); track('spots_restored', { added });
+      }
+    };
+    run();
+    const sub = supabaseReady ? supabase.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN') run(); }) : null;
+    return () => { sub?.data.subscription.unsubscribe(); };
+  }, []);
   useEffect(() => {
     if (!reloadKey) return;
     (async () => { const sp = await store.loadSpots(); setMySpots(sp); onSpotsChanged?.(sp); setRoutes(await store.loadRoutes()); setTracks(await store.loadTracks()); })();
@@ -719,6 +735,13 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
       lat: p.lat, lon: p.lon, createdAt: Date.now(), ...(saveName ? { folder: 'From my groups' } : {}) }]);
     if (saveName) setToast(`Saved "${saveName}" to My spots — works offline.`);
     setSel(null);
+    // Dec 27: signed out → a gentle nudge (at most once a week) that the spot lives only on this phone.
+    if (!noTake && !(await isSignedIn()) && (await nudgeDue('spot_saved', 7))) {
+      track('signup_nudge', { where: 'spot_saved' });
+      Alert.alert('Spot saved on this phone',
+        "If you lose or switch phones, it's gone. Create a free account to back up your spots, and get 10 days of spotter planes too.",
+        [{ text: 'Not now', style: 'cancel' }, { text: 'Back it up free', onPress: () => { track('signup_nudge_tap', { where: 'spot_saved' }); goSignIn(); } }]);
+    }
   };
   const deleteSpot = async (id?: string) => { await saveSpots(mySpots.filter((s) => s.id !== id)); setSel(null); };
   const saveDraft = async () => {

@@ -1,4 +1,5 @@
 // On-device storage. Everything here works offline; cloud sync is added in Week 4.
+import { backupSpotsSoon } from './spotBackup';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Pt, TrackPoint } from './nav';
 import { readJSON, remove, writeJSON } from './offline/files';
@@ -20,7 +21,8 @@ const setJSON = (key: string, v: unknown) => AsyncStorage.setItem(key, JSON.stri
 export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 export const loadSpots = () => getJSON<SavedSpot[]>(K.spots, []);
-export const saveSpots = (s: SavedSpot[]) => setJSON(K.spots, s);
+// Dec 27: signed-in members' spots are also copied to their private cloud backup (see spotBackup.ts).
+export const saveSpots = async (s: SavedSpot[]) => { await setJSON(K.spots, s); backupSpotsSoon(s as any); };
 export const loadRoutes = () => getJSON<Route[]>(K.routes, []);
 export const saveRoutes = (r: Route[]) => setJSON(K.routes, r);
 export const loadTracks = () => getJSON<TrackMeta[]>(K.tracks, []);

@@ -11,7 +11,6 @@ import { AppState, Linking } from 'react-native';
 import { API_URL, CHART_HELPER } from './config';
 import { currentConfig, onConfig } from './appConfig';
 import { supabase, supabaseReady } from './supabase';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type ProStatus = 'trialing' | 'active' | 'past_due' | 'expired' | 'canceled' | 'comp' | 'inactive' | 'none';
 export type ProState = {
@@ -24,35 +23,16 @@ export type ProState = {
   cancelAtPeriodEnd: boolean;
   stripe: boolean;            // is card subscribing available yet
   loading: boolean;
-  trialLocal?: boolean;        // true = signed-out device trial (vs the account/server trial)
+  trialLocal?: boolean;        // (old) signed-out device trial — no longer used
+  signedIn?: boolean;          // Dec 27: false = show "Create free account" instead of Subscribe
 };
 
 const FREE: ProState = { gated: false, pro: false, locked: false, status: 'none', trialDaysLeft: null, renewsAt: null, cancelAtPeriodEnd: false, stripe: false, loading: false };
 let cache: { at: number; state: ProState } | null = null;
 
-// Signed-out preview: a free 10-day spotter trial tracked on the device (no sign-in, no card). The clock starts the
-// first time a logged-out person opens the gated feature; when it's up the feature locks and the paywall offers
-// $4.99/month. Signed-in members use the robust server trial instead (see /pro/me). Deleting + reinstalling the app
-// resets the device clock — an accepted trade for letting people try it with zero friction.
-const TRIAL_MS = 10 * 24 * 60 * 60 * 1000;
-const TRIAL_KEY = 'cn.spotterTrial.start.v1';
-
-async function localTrial(): Promise<{ active: boolean; daysLeft: number }> {
-  try {
-    const stored = await AsyncStorage.getItem(TRIAL_KEY);
-    let startMs: number;
-    if (stored) { startMs = parseInt(stored, 10) || Date.now(); }
-    else { startMs = Date.now(); await AsyncStorage.setItem(TRIAL_KEY, String(startMs)); }   // auto-start on first use
-    const left = startMs + TRIAL_MS - Date.now();
-    return { active: left > 0, daysLeft: Math.max(0, Math.ceil(left / (24 * 60 * 60 * 1000))) };
-  } catch { return { active: false, daysLeft: 0 }; }
-}
-
-async function withLocalTrial(state: ProState): Promise<ProState> {
-  const lt = await localTrial();
-  if (lt.active) return { ...state, pro: true, locked: false, status: 'trialing', trialDaysLeft: lt.daysLeft, trialLocal: true };
-  return { ...state, pro: false, locked: true, status: 'expired', trialDaysLeft: 0, trialLocal: true };
-}
+// Dec 27: no more signed-out device trial. Spotter planes stay locked until the person makes a free account; the
+// account's 10-day server trial (/pro/me) starts then. That gives everyone a real reason to sign up, and closes the
+// "10 days on the phone, then 10 more after signing up" loophole.
 
 async function token(): Promise<string | null> {
   if (!supabaseReady) return null;
@@ -67,8 +47,7 @@ export async function fetchPro(force = false): Promise<ProState> {
   const t = await token();
   if (!API_URL || !t) {                                   // not signed in / offline → device trial, then the saved row
     const proDb = await proFromDb();
-    let state: ProState = { ...FREE, gated: true, pro: proDb, locked: !proDb };
-    if (!proDb && !t) state = await withLocalTrial(state);   // signed-out preview: free 10-day device trial
+    const state: ProState = { ...FREE, gated: true, pro: proDb, locked: !proDb, signedIn: !!t };
     cache = { at: Date.now(), state };
     return state;
   }
@@ -79,13 +58,13 @@ export async function fetchPro(force = false): Promise<ProState> {
     const state: ProState = {
       gated: true, pro: !!d.pro, locked: !d.pro, status: (d.status ?? 'none') as ProStatus,
       trialDaysLeft: d.trial_days_left ?? null, renewsAt: d.renews_at ?? null,
-      cancelAtPeriodEnd: !!d.cancel_at_period_end, stripe: !!d.stripe, loading: false,
+      cancelAtPeriodEnd: !!d.cancel_at_period_end, stripe: !!d.stripe, loading: false, signedIn: true,
     };
     cache = { at: Date.now(), state };
     return state;
   } catch {
     const pro = await proFromDb();
-    const state: ProState = { ...(cache?.state ?? FREE), gated: true, pro: cache?.state.pro ?? pro, locked: !(cache?.state.pro ?? pro), loading: false };
+    const state: ProState = { ...(cache?.state ?? FREE), gated: true, pro: cache?.state.pro ?? pro, locked: !(cache?.state.pro ?? pro), loading: false, signedIn: true };
     return state;
   }
 }

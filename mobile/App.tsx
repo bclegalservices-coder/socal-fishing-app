@@ -9,6 +9,8 @@ import { landingsList, byBoat } from './src/reports/reportsApi';
 import { installCrashReporter, installFetchTimeout, setErrorScreen } from './src/errors';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { SafetyNotice } from './src/components/SafetyNotice';
+import { Welcome, WELCOME_KEY } from './src/components/Welcome';
+import { setOpenSignIn } from './src/signup';
 import { Text } from 'react-native';
 import { initAnalytics, setRemoteEnabled, setSignedIn, track } from './src/analytics';
 import { loadConfig, needsUpdate, onConfig, refreshConfigIfStale, type AppConfig } from './src/appConfig';
@@ -124,6 +126,8 @@ function AppInner() {
     return () => { off(); sub.remove(); };
   }, []);
   const goTab = (t: Tab) => { if (t === 'weather') setWxMounted(true); setTab(t); setErrorScreen(t); track('screen_view', { screen: t }); };
+  // Dec 27: anywhere in the app can open the free-account / sign-in card on the Me tab.
+  useEffect(() => { setOpenSignIn(() => { setMoreOpen(false); goTab('me'); }); return () => setOpenSignIn(null); }, []);
   const openCounts = (slug: string) => { setReportsNav({ slug, at: Date.now() }); goTab('reports'); };
   const openCaptain = (_boat: string) => { goTab('bite'); };
 
@@ -131,6 +135,7 @@ function AppInner() {
   useEffect(() => {
     if (!legalOk) return;   // never show a sponsor before the safety notice has been accepted
     (async () => {
+      if (!(await AsyncStorage.getItem(WELCOME_KEY))) return;   // first open: the welcome screen comes first, not a sponsor
       const preview = await loadAdPreview();
       const last = Number((await AsyncStorage.getItem('intro-at')) ?? '0');
       if (!preview && Date.now() - last < 4 * 3600000) return;
@@ -178,6 +183,7 @@ function AppInner() {
           />
         ) : null}
         <SafetyNotice onAccepted={() => setLegalOk(true)} />
+        <Welcome ready={legalOk} />
         {intro ? <SponsorIntro ad={intro} onDone={() => setIntro(null)} /> : null}
         <CouponSheet ad={coupon} onClose={() => setCoupon(null)} />
       </View>
