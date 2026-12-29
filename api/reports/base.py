@@ -14,6 +14,8 @@ returned nothing, so you can drop in the exact URL and confirm parsing from home
 """
 from __future__ import annotations
 
+import re
+
 from datetime import date
 
 import httpx
@@ -49,12 +51,21 @@ class BaseAdapter:
     last_booking: str | None = None  # the real reservation link scraped from the page this run, if any
 
     # --- behavior ---
+    def own_site_sources(self) -> list[str]:
+        """Dec 28: the landing's OWN website, as an automatic backstop. The network pages
+        (socalfishreports / sandiegofishreports) sometimes lag or stop updating for a landing —
+        22nd Street's own site had today's counts while the network page didn't. Most landings use the
+        same TECK site template, so their counts live at /fish-counts.php (Long Beach's confirmed URL)
+        or on the homepage. Used only when the page carries a dated "Fish Counts for …" heading."""
+        w = (self.website or "").rstrip("/")
+        return [f"{w}/fish-counts.php", f"{w}/"] if w.startswith("http") else []
+
     def report_sources(self) -> list[str]:
-        """Primary first, then any extras — de-duplicated, blanks dropped."""
+        """Primary first, then any extras, then the landing's own site — de-duplicated, blanks dropped."""
         seen, out = set(), []
-        for u in [self.report_url, *self.extra_report_urls]:
-            if u and u not in seen:
-                seen.add(u)
+        for u in [self.report_url, *self.extra_report_urls, *self.own_site_sources()]:
+            if u and u.rstrip("/") not in seen:
+                seen.add(u.rstrip("/"))
                 out.append(u)
         return out
 
@@ -71,18 +82,26 @@ class BaseAdapter:
         booking: str | None = None
         errors: list[str] = []
         sources = self.report_sources()
+        own = {u.rstrip("/") for u in self.own_site_sources()} - {u.rstrip("/") for u in [self.report_url, *self.extra_report_urls] if u}
         for url in sources:
             try:
                 html = self.fetch(http, url)
             except Exception as e:  # one bad source never loses the others
-                errors.append(f"{type(e).__name__} @ {url}")
+                if url.rstrip("/") not in own:          # a backstop page that doesn't exist isn't an error
+                    errors.append(f"{type(e).__name__} @ {url}")
                 continue
+            if url.rstrip("/") in own:
+                # Backstop pages: only trust them when they say which day the counts are for —
+                # never let an undated homepage table be filed as "today".
+                txt = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+                if not re.search(r"fish\s*counts?\s+for", txt, re.I) or parse.parse_date(txt, None) is None:
+                    continue
             if booking is None:
                 booking = parse.booking_url(html)  # the landing's real reservation storefront, if posted
             all_rows.extend(self.parse(html, today, url))
         self.last_booking = booking
         # Every source failed → surface it so run.py logs the error and health notices.
-        if not all_rows and errors and len(errors) == len(sources):
+        if not all_rows and errors and len(errors) == len([u for u in sources if u.rstrip("/") not in own]):
             raise RuntimeError("; ".join(errors))
         # De-dupe across all sources. dedupe_key is (date, boat, trip) — so the same boat on the same day
         # from two sources collapses to one row, and the PRIMARY source (scraped first) is the keeper.
