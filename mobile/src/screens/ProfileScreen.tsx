@@ -11,7 +11,7 @@ import { cardStyle, colors, makeStyles, touch, useTheme } from '../theme';
 import { COORD_EXAMPLES, chooseCoordFormat, useCoordFormat } from '../coordPref';
 import { Btn, Card, ListGroup, ListRow, Note, ScreenHeader, SectionLabel } from '../components/ui';
 import { MyFishingScreen } from './MyFishingScreen';
-import { DEMO_EMAIL, PRIVACY_URL, STUDIO_URL, SUPPORT_EMAIL, TERMS_URL } from '../config';
+import { DEMO_EMAIL, PRIVACY_URL, STUDIO_URL, SUPPORT_EMAIL, TERMS_URL, API_URL } from '../config';
 import { AlertsScreen } from './AlertsScreen';
 import { OfflineScreen } from './OfflineScreen';
 import { SavedCoupons } from '../ads/Sponsor';
@@ -25,6 +25,12 @@ import { FULL_TEXT } from '../legal';
 import { AppSwitch } from '../components/form';
 import { usePro } from '../pro';
 import { ProPaywall } from '../components/ProPaywall';
+
+function serverLabel() {
+  const host = (API_URL || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  if (!host) return 'not set ✗';
+  return host === 'api.channelnav.app' ? `${host} ✓` : `${host} ✗ (old server)`;
+}
 
 export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowOnMap: (lat: number, lon: number, name: string) => void; onOpenSpots?: () => void; spotCount?: number }) {
   const st = useSt();
@@ -123,7 +129,9 @@ export function ProfileScreen({ onShowOnMap, onOpenSpots, spotCount }: { onShowO
           {SUPPORT_EMAIL ? <ListRow icon="mail-outline" title="Contact & support" value={SUPPORT_EMAIL} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} /> : null}
           {STUDIO_URL ? <ListRow icon="megaphone-outline" title="Advertise with us" subtitle="For tackle shops, landings, marinas and brands" onPress={() => Linking.openURL(STUDIO_URL)} /> : null}
           <ListRow icon="chatbubble-ellipses-outline" iconColor={colors.accent} title="Send feedback or report a bug" subtitle="Goes straight to the developer" onPress={() => setPage('feedback')} />
-          <ListRow icon="information-circle-outline" title="Version" value={String((Constants as any).expoConfig?.version ?? '')} chevron={false} last />
+          <ListRow icon="information-circle-outline" title="Version" value={String((Constants as any).expoConfig?.version ?? '')} chevron={false} />
+          {/* Dec 28: shows which server this copy of the app talks to, so a wrong address is visible in 2 seconds. */}
+          <ListRow icon="server-outline" title="Server" value={serverLabel()} chevron={false} last />
         </ListGroup>
         {session ? <AdminTools uid={session.user.id} /> : __DEV__ ? <AdminTools uid={null} /> : null}
         <Note>Not for navigation — Channel Nav is a fishing and planning aid, not a certified chartplotter. Charts, seafloor, satellite and weather data can be delayed, incomplete or wrong. Keep a proper lookout and use official charts and onboard equipment. See Safety & legal.</Note>

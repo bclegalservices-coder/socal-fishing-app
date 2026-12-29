@@ -40,13 +40,26 @@ fi
 cd "$APPDIR"
 # Expo now builds updates ONLY from the settings stored on expo.dev ("production" environment), not from the .env file.
 # If they're missing, the update would reach phones without the server address (no water temp, no relief map...).
-if ! npx --yes eas-cli@latest env:list --environment production 2>/dev/null | grep -q "EXPO_PUBLIC_API_URL"; then
-  echo "     ✗ Stopped: the app settings aren't on expo.dev yet, so nothing was sent to phones."
-  echo "       Fix (one time), in this window:"
-  echo "         cd $(pwd) && npx --yes eas-cli@latest env:push --environment production --path .env"
+# Dec 28 guard: the server address is BAKED INTO each update. Check its actual value, not just that it exists —
+# a stale Render address here silently sent every phone to the wrong server for a day.
+EXPECTED_API="https://api.channelnav.app"
+API_LINE=$(npx --yes eas-cli@latest env:list --environment production 2>/dev/null | grep "EXPO_PUBLIC_API_URL" | head -1)
+API_VAL=$(printf '%s' "$API_LINE" | sed -E 's/^[^=]*=//; s/[[:space:]]+$//')
+if [ -z "$API_LINE" ]; then
+  echo "     ✗ Stopped: the app's server address isn't set on expo.dev, so nothing was sent to phones."
+  echo "       Fix: expo.dev → channel-nav → Environment variables → add EXPO_PUBLIC_API_URL = $EXPECTED_API"
+  echo "       (production, preview and development), then run ship.sh again."
+  exit 1
+fi
+if [ "$API_VAL" != "$EXPECTED_API" ]; then
+  echo "     ✗ Stopped: the app would talk to the WRONG server, so nothing was sent to phones."
+  echo "       expo.dev says:  $API_VAL"
+  echo "       It should be:   $EXPECTED_API"
+  echo "       Fix: expo.dev → channel-nav → Environment variables → EXPO_PUBLIC_API_URL → change the value, Save."
   echo "       Then run ship.sh again."
   exit 1
 fi
+echo "     ✓ Server address checked: $API_VAL"
 CI=1 npx --yes eas-cli@latest update --channel production --environment production --message "$MSG" --non-interactive
 
 echo "4/4  Done."

@@ -840,8 +840,29 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
     if (measure) { setMeasure([...measure, lngLatOf(e)]); return; }
     if (Date.now() - featurePressAt.current < 350) return;
     if (draft) { setDraft([...draft, lngLatOf(e)]); return; }
+    // Dec 27: one tap now does what a long-press did. If another card/sheet is open, the tap just closes it (so the map
+    // never feels "sticky"). Otherwise: tapped near a spot dot → that spot's card; anywhere else → the yellow target +
+    // card for that point (Go to, save, weather…). While navigating / playing a trip / hoop netting, a tap only closes
+    // things (long-press still drops a point) so a stray touch never pops a card over the route.
+    const other = !!(buoy || clusterSel || ruleSel || sciSel || spotSel || sharedCatch || whaleSel || airSel || panel !== 'none');
     tapToken.current++; setTapping(null);
-    setSel(null); setBuoy(null); setClusterSel(null); setRuleSel(null); setSciSel(null); setSpotSel(null); setSharedCatch(null);
+    setBuoy(null); setClusterSel(null); setRuleSel(null); setSciSel(null); setSpotSel(null); setSharedCatch(null); setWhaleSel(null); setAirSel(null);
+    if (other) { setSel(null); if (panel !== 'none') setPanel('none'); return; }
+    if (nav || replay || hoop) { setSel(null); return; }
+    const at = lngLatOf(e);
+    const pt = (e?.nativeEvent?.point ?? null) as [number, number] | null;
+    (async () => {
+      // Safety net: if the tap landed close to a spot dot but the dot itself didn't catch it, still open that spot.
+      if (pt && map.current) {
+        try {
+          const ids = [...(layers.on.spots ? ['public-spots-dots'] : []), ...(showMine ? ['my-spots-dots'] : [])];
+          const hit = ids.length ? await map.current.queryRenderedFeatures([[pt[0] - 22, pt[1] - 22], [pt[0] + 22, pt[1] + 22]], { layers: ids }) : [];
+          const f: any = hit.find((x: any) => x?.layer?.id === 'my-spots-dots') ?? hit[0];
+          if (f) { openSpotFeature(f, f?.properties?.subtitle === 'Private — only you' ? 'saved' : 'spot'); return; }
+        } catch {}
+      }
+      openAt('pin', at); track('pin_dropped', { how: 'tap' });
+    })();
   };
   const onLongPress = (e: any) => {
     if (measure && Date.now() - mDragAt.current < 600) return;
@@ -849,13 +870,16 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
     if (draft) { setDraft([...draft, lngLatOf(e)]); return; }
     setPanel('none'); setBuoy(null); openAt('pin', lngLatOf(e)); track('pin_dropped');
   };
-  const onSpotPress = (e: any, kind: 'spot' | 'saved') => {
-    const f = e?.nativeEvent?.features?.[0]; if (!f) return;
-    e.stopPropagation?.();
+  const openSpotFeature = (f: any, kind: 'spot' | 'saved') => {
     featurePressAt.current = Date.now();
     const p = { ...coordOf(f), name: f.properties?.name, subtitle: f.properties?.subtitle, id: f.properties?.id };
     if (draft) { setDraft([...draft, p]); return; }
-    setPanel('none'); setBuoy(null); openAt(kind, p);
+    setPanel('none'); setBuoy(null); setClusterSel(null); setRuleSel(null); setWhaleSel(null); openAt(kind, p);
+  };
+  const onSpotPress = (e: any, kind: 'spot' | 'saved') => {
+    const f = e?.nativeEvent?.features?.[0]; if (!f) return;
+    e.stopPropagation?.();
+    openSpotFeature(f, kind);
   };
 
   // ---- map data ----
@@ -1335,12 +1359,14 @@ export function MapScreen({ pick, clearPick, onSpotsChanged, reloadKey = 0, onWe
         </GeoJSONSource> : null}
         {spotLabels.map((f: any) => (
           <Marker key={`lbl-${f.properties.id}`} lngLat={f.geometry.coordinates} anchor="left" offset={[9, 0]}>
-            <View pointerEvents="none" style={st.spotLbl}><Text style={st.spotLblT} numberOfLines={1}>{f.properties.name}</Text></View>
+            <Pressable onPress={() => openSpotFeature(f, 'spot')} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Spot ${f.properties.name}`}
+              style={st.spotLbl}><Text style={st.spotLblT} numberOfLines={1}>{f.properties.name}</Text></Pressable>
           </Marker>
         ))}
         {myLabels.map((f: any) => (
           <Marker key={`mlbl-${f.properties.id}`} lngLat={f.geometry.coordinates} anchor="left" offset={[8, 0]}>
-            <View pointerEvents="none" style={[st.spotLbl, { borderColor: spotC.mine, borderWidth: 1 }]}><Text style={st.spotLblT} numberOfLines={1}>{f.properties.name}</Text></View>
+            <Pressable onPress={() => openSpotFeature(f, 'saved')} hitSlop={8} accessibilityRole="button" accessibilityLabel={`My spot ${f.properties.name}`}
+              style={[st.spotLbl, { borderColor: spotC.mine, borderWidth: 1 }]}><Text style={st.spotLblT} numberOfLines={1}>{f.properties.name}</Text></Pressable>
           </Marker>
         ))}
         {showMine ? <GeoJSONSource id="my-spots" data={mySpotsFC} onPress={(e: any) => onSpotPress(e, 'saved')} hitbox={{ top: 15, right: 15, bottom: 15, left: 15 }}>
